@@ -47,6 +47,23 @@ inline const char* topologyDescription (int t)
     return d[t < 0 || t >= (int) Topology::count ? 0 : t];
 }
 
+/** Note lengths in quarter notes. Index 0 is "Free" */
+struct SyncRates
+{
+    static constexpr std::array<double, 9> orbit { 0.0, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0 };
+    static constexpr std::array<double, 10> predelay { 0.0, 0.0625, 0.125, 1.0 / 6.0, 0.25, 1.0 / 3.0, 0.375, 0.5, 0.75, 1.0 };
+
+    /** A pre-delay longer than the 500 ms limit is halved until it fits, so it stays on the grid */
+    static double predelayMs (int index, double bpm)
+    {
+        double ms = predelay[(size_t) index] * 60000.0 / bpm;
+        while (ms > 500.0) ms *= 0.5;
+        return ms;
+    }
+};
+
+enum class DuckSource { Input, Sidechain, Beat8, Beat4, Beat2, count };
+
 struct NetworkParams
 {
     std::array<SlotParams, 4> slots;
@@ -59,6 +76,11 @@ struct NetworkParams
     double feedback = 0.0;
     bool freeze = false;
     double duck = 0.0;
+    DuckSource duckSource = DuckSource::Input;
+    bool pulsarSidechain = false;
+    double orbitBeats = 0.0;                    // length of one orbit in quarter notes, 0 = use orbitRate
+    double bpm = 120.0, ppq = 0.0;
+    bool playing = false;
     double width = 1.0;
     double lowCut = 20.0, highCut = 20000.0;
     double mix = 0.35;
@@ -87,14 +109,15 @@ public:
     static constexpr int chunk = 32; // fixed internal block: keeps the feedback loop's timing host-independent
 
     void prepare (double sampleRate, int maxBlock);
-    void process (float* const* channels, int numChannels, int numSamples, const NetworkParams& p);
+    /** sidechain is one channel, or nullptr if nothing is connected */
+    void process (float* const* channels, int numChannels, int numSamples, const NetworkParams& p, const float* sidechain = nullptr);
 
     EngineSlot& slot (int i) { return slots[(size_t) i]; }
     bool serviceLoaders();   // background thread
     NetworkTelemetry telemetry;
 
 private:
-    void processChunk (const double* inL, const double* inR, double* outL, double* outR, int n, const NetworkParams& p);
+    void processChunk (const double* inL, const double* inR, double* outL, double* outR, int n, const NetworkParams& p, const float* sidechain);
     void updateOrbit (const NetworkParams& p, int n);
     void computeWeights (double x, double y, std::array<double, 4>& w) const;
 
@@ -135,6 +158,9 @@ private:
     double orbitPhase = 0.0, curX = 0.5, curY = 0.5;
     double driftX = 0.0, driftY = 0.0, driftTX = 0.0, driftTY = 0.0, driftClock = 0.0;
     std::minstd_rand rng { 0xA1F };
+
+    double beat = 0.0; // position in quarter notes: the host's while it plays, else running on
+    dsp::Smoother pumpSmooth;
 
     double peakL = 0.0, peakR = 0.0;
 };

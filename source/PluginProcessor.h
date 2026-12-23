@@ -58,6 +58,7 @@ public:
 private:
     class LoaderThread;
     void readParams (NetworkParams&);
+    void readTransport (NetworkParams&);
 
     std::unique_ptr<LoaderThread> loader;
     NetworkParams params;
@@ -65,12 +66,14 @@ private:
     struct SlotRefs
     {
         std::atomic<float>* engine; std::atomic<float>* level; std::atomic<float>* pan; std::atomic<float>* width;
-        std::atomic<float>* predelay; std::atomic<float>* mute;
+        std::atomic<float>* predelay; std::atomic<float>* mute; std::atomic<float>* predelaySync;
         std::array<std::atomic<float>*, EngineRegistry::maxControls> controls;
     };
     std::array<SlotRefs, numSlots> slotRefs;
     std::atomic<float> *mix, *output, *input, *topology, *morph, *vecX, *vecY, *orbitRate, *orbitDepth, *orbitShape,
-                       *size, *decay, *tone, *feedback, *freeze, *duck, *width, *lowCut, *highCut;
+                       *size, *decay, *tone, *feedback, *freeze, *duck, *width, *lowCut, *highCut,
+                       *orbitSync, *duckSource, *pulsarSource;
+    std::vector<float> sidechain;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AirverbsProcessor)
 };

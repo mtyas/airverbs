@@ -42,6 +42,11 @@ Formats: **VST3, CLAP, AU** (macOS), **LV2** (Linux) and a **Standalone** app on
   itself, with an energy governor so it blooms instead of exploding. **Freeze** mutes the input
   and holds the current sound indefinitely at constant loudness.
 * **Duck, Width, 24 dB/oct Low/High Cut, equal-power Mix, Input/Output.**
+* **Tempo sync:** the orbit (1/8 note to 16 bars, locked to the song position) and each star's
+  pre-delay (1/64 to 1/4) can follow the project's tempo.
+* **Ducking from the input, a sidechain or the beat.** Route a kick or a vocal to the plug-in's
+  sidechain input to duck the reverb or to drive the Pulsar transient detector, or let it pump on
+  every 1/8, 1/4 or 1/2 note.
 * **Engine loudness is normalised.** Each engine gets a measured trim (see
   `tools/engine_trims.json`), so swapping algorithms doesn't jump in level.
 

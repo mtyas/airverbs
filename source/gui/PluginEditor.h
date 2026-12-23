@@ -66,6 +66,8 @@ private:
     std::unique_ptr<AirKnob> orbitRate, orbitDepth, vecX, vecY;
     juce::ComboBox orbitShape;
     std::unique_ptr<juce::ComboBoxParameterAttachment> orbitShapeAttachment;
+    juce::ComboBox orbitSync, duckSource, pulsarSource;
+    std::unique_ptr<juce::ComboBoxParameterAttachment> orbitSyncAttachment, duckSourceAttachment, pulsarSourceAttachment;
     juce::TextButton recentre { "Centre" };
 
     // space

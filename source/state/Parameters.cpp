@@ -85,6 +85,18 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         }
         layout.add (std::move (g));
     }
+
+    // Added after version 0.77. In their own group at the end, so that no older parameter changes its place in the host's list
+    auto sync = std::make_unique<AudioProcessorParameterGroup> ("sync", "Sync & Sidechain", " | ");
+    sync->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::orbitSync, v }, "Orbit Sync",
+                                                            StringArray { "Free", "1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" }, 0));
+    sync->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::duckSource, v }, "Duck Source",
+                                                            StringArray { "Input", "Sidechain", "Beat 1/8", "Beat 1/4", "Beat 1/2" }, 0));
+    sync->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::pulsarSource, v }, "Pulsar Source", StringArray { "Input", "Sidechain" }, 0));
+    for (int s = 0; s < numSlots; ++s)
+        sync->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::predelaySync (s), v }, "Star " + ids::slotName (s) + " Predelay Sync",
+                                                                StringArray { "Free", "1/64", "1/32", "1/16 T", "1/16", "1/8 T", "1/16 D", "1/8", "1/8 D", "1/4" }, 0));
+    layout.add (std::move (sync));
     return layout;
 }
 

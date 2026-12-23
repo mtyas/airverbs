@@ -114,6 +114,22 @@ AirverbsEditor::AirverbsEditor (AirverbsProcessor& p) : AudioProcessorEditor (p)
     for (auto* c : std::initializer_list<juce::Component*> { orbitRate.get(), orbitDepth.get(), vecX.get(), vecY.get(), &orbitShape, &recentre })
         addAndMakeVisible (c);
 
+    // ---- sync and sidechain
+    orbitSync.addItemList ({ "Free", "1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" }, 1);
+    duckSource.addItemList ({ "Duck: input", "Duck: sidechain", "Duck: beat 1/8", "Duck: beat 1/4", "Duck: beat 1/2" }, 1);
+    pulsarSource.addItemList ({ "Listen to: input", "Listen to: sidechain" }, 1);
+    orbitSyncAttachment = std::make_unique<juce::ComboBoxParameterAttachment> (*processor.apvts.getParameter (ids::orbitSync), orbitSync, nullptr);
+    duckSourceAttachment = std::make_unique<juce::ComboBoxParameterAttachment> (*processor.apvts.getParameter (ids::duckSource), duckSource, nullptr);
+    pulsarSourceAttachment = std::make_unique<juce::ComboBoxParameterAttachment> (*processor.apvts.getParameter (ids::pulsarSource), pulsarSource, nullptr);
+    orbitSync.setTooltip ("Time for one orbit in the project's tempo (a bar is four beats). It follows the song position. Free uses the Rate knob.");
+    duckSource.setTooltip ("What ducks the reverb: the input, the plug-in's sidechain input, or the beat. Duck sets the amount. With no sidechain connected, the input is used.");
+    pulsarSource.setTooltip ("Which signal the Pulsar transient detector listens to. With no sidechain connected, the input is used.");
+    orbitSync.onChange = [this] { orbitRate->setAlpha (orbitSync.getSelectedId() > 1 ? 0.4f : 1.0f); };
+    orbitSync.onChange();
+    for (auto* c : { &orbitSync, &duckSource })
+        addAndMakeVisible (*c);
+    addChildComponent (pulsarSource);
+
     // ---- space
     const auto spaceCol = juce::Colour (0xff9fe7ff);
     size  = std::make_unique<AirKnob> (processor, ids::size, spaceCol, true);
@@ -184,6 +200,7 @@ void AirverbsEditor::updateTopology (int t)
     for (int i = 0; i < topoButtons.size(); ++i)
         topoButtons[i]->setToggleState (i == topology, juce::dontSendNotification);
     morph->setLabel (topologyMorphName (topology));
+    pulsarSource.setVisible (topology == (int) Topology::Pulsar);
     morph->setDescription (topologyDescription (topology));
     repaint (L (12, 532, 388, 236));
 }
@@ -225,7 +242,9 @@ void AirverbsEditor::resized()
     orbitShape.setBounds (L (564, 592, 66, 26));
     vecX->setBounds (L (418, 660, 70, 84));
     vecY->setBounds (L (490, 660, 70, 84));
-    recentre.setBounds (L (564, 690, 66, 26));
+    orbitSync.setBounds (L (564, 644, 66, 26));
+    recentre.setBounds (L (564, 694, 66, 26));
+    pulsarSource.setBounds (L (108, 728, 170, 26));
 
     // space
     size->setBounds (L (656, 562, 80, 96));
@@ -239,9 +258,10 @@ void AirverbsEditor::resized()
     width->setBounds (L (982, 562, 64, 80));
     lowCut->setBounds (L (1048, 562, 64, 80));
     highCut->setBounds (L (1114, 562, 64, 80));
-    input->setBounds (L (916, 656, 64, 80));
-    mix->setBounds (L (984, 648, 84, 100));
-    output->setBounds (L (1070, 656, 64, 80));
+    input->setBounds (L (916, 648, 64, 80));
+    mix->setBounds (L (984, 640, 84, 100));
+    output->setBounds (L (1070, 648, 64, 80));
+    duckSource.setBounds (L (920, 738, 140, 24));
 
     if (browser != nullptr) browser->setBounds (getLocalBounds());
 }
@@ -275,13 +295,14 @@ void AirverbsEditor::paint (juce::Graphics& g)
     g.setFont (AirverbsLookAndFeel::font (10.5f * s, true).withExtraKerningFactor (0.15f));
     g.setColour (palette::textFaint);
     g.drawText ("SHAPE", L (564, 574, 66, 14), juce::Justification::centredLeft);
+    g.drawText ("SYNC", L (564, 627, 66, 14), juce::Justification::centredLeft);
 }
 
 void AirverbsEditor::paintOverChildren (juce::Graphics& g)
 {
     // output meters
     const float s = (float) getWidth() / 1200.0f;
-    auto meterArea = juce::Rectangle<float> (1146 * s, 662 * s, 30 * s, 66 * s);
+    auto meterArea = juce::Rectangle<float> (1146 * s, 654 * s, 30 * s, 66 * s);
     for (int ch = 0; ch < 2; ++ch)
     {
         auto bar = meterArea.withWidth (10 * s).translated ((float) ch * 14 * s, 0);

@@ -30,6 +30,8 @@ private:
     IconButton nextButton { IconButton::Icon::Right, "Next engine" };
     IconButton diceButton { IconButton::Icon::Dice, "Randomise this star" };
     std::unique_ptr<GlowToggle> mute;
+    juce::ComboBox predelaySync;
+    std::unique_ptr<juce::ComboBoxParameterAttachment> predelaySyncAttachment;
     juce::OwnedArray<AirKnob> natives;
     std::unique_ptr<AirKnob> level, pan, width, predelay;
     std::unique_ptr<juce::ParameterAttachment> engineAttachment;

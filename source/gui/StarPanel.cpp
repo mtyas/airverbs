@@ -72,6 +72,13 @@ StarPanel::StarPanel (AirverbsProcessor& p, int s)
     for (auto* k : { level.get(), pan.get(), width.get(), predelay.get() })
         addAndMakeVisible (*k);
 
+    predelaySync.addItemList ({ "Free", "1/64", "1/32", "1/16 T", "1/16", "1/8 T", "1/16 D", "1/8", "1/8 D", "1/4" }, 1);
+    predelaySync.setTooltip ("Predelay as a note length in the project's tempo. Free uses the Predelay knob. Lengths over 500 ms are halved until they fit.");
+    predelaySyncAttachment = std::make_unique<juce::ComboBoxParameterAttachment> (*processor.apvts.getParameter (ids::predelaySync (s)), predelaySync, nullptr);
+    predelaySync.onChange = [this] { predelay->setAlpha (predelaySync.getSelectedId() > 1 ? 0.4f : 1.0f); };
+    predelaySync.onChange();
+    addAndMakeVisible (predelaySync);
+
     auto* engineParam = processor.apvts.getParameter (ids::engine (s));
     engineAttachment = std::make_unique<juce::ParameterAttachment> (*engineParam, [this] (float v) { engineChanged ((int) v); }, nullptr);
     engineAttachment->sendInitialUpdate();
@@ -176,7 +183,8 @@ void StarPanel::resized()
     pan->setBounds (R (12 + bw, 146, bw, 66));
     width->setBounds (R (12 + bw * 2, 146, bw, 66));
     predelay->setBounds (R (12 + bw * 3, 146, bw, 66));
-    mute->setBounds (R (250, 168, 68, 24));
+    mute->setBounds (R (250, 164, 68, 24));
+    predelaySync.setBounds (R (250, 192, 68, 22));
 }
 
 void StarPanel::updateMeters()
