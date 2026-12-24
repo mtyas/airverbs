@@ -1,5 +1,6 @@
 #include "StarPanel.h"
 #include "../PluginProcessor.h"
+#include "../presets/StarPreset.h"
 
 namespace airverbs
 {
@@ -72,6 +73,13 @@ StarPanel::StarPanel (AirverbsProcessor& p, int s)
     for (auto* k : { level.get(), pan.get(), width.get(), predelay.get() })
         addAndMakeVisible (*k);
 
+    predelaySync.addItemList ({ "Free", "1/64", "1/32", "1/16 T", "1/16", "1/8 T", "1/16 D", "1/8", "1/8 D", "1/4" }, 1);
+    predelaySync.setTooltip ("Predelay as a note length in the project's tempo. Free uses the Predelay knob. Lengths over 500 ms are halved until they fit.");
+    predelaySyncAttachment = std::make_unique<juce::ComboBoxParameterAttachment> (*processor.apvts.getParameter (ids::predelaySync (s)), predelaySync, nullptr);
+    predelaySync.onChange = [this] { predelay->setAlpha (predelaySync.getSelectedId() > 1 ? 0.4f : 1.0f); };
+    predelaySync.onChange();
+    addAndMakeVisible (predelaySync);
+
     auto* engineParam = processor.apvts.getParameter (ids::engine (s));
     engineAttachment = std::make_unique<juce::ParameterAttachment> (*engineParam, [this] (float v) { engineChanged ((int) v); }, nullptr);
     engineAttachment->sendInitialUpdate();
@@ -142,14 +150,42 @@ void StarPanel::showEngineMenu()
     }
     menu.addSeparator();
     menu.addItem (1000, "Random engine");
+    menu.addSeparator();
+    juce::PopupMenu saved;
+    const auto files = StarPreset::list();
+    for (int i = 0; i < files.size(); ++i) saved.addItem (2000 + i, files[i].getFileNameWithoutExtension());
+    menu.addSubMenu ("Load star", saved, ! files.isEmpty());
+    menu.addItem (1001, "Save this star...");
+    menu.addItem (1002, "Copy star");
+    menu.addItem (1003, "Paste star", juce::SystemClipboard::getTextFromClipboard().contains ("<AirverbsStar"));
+    menu.addItem (1004, "Show star folder", StarPreset::directory().isDirectory());
     juce::Component::SafePointer<StarPanel> safe (this);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (engineButton.get()).withMinimumWidth (engineButton->getWidth()),
-                        [safe] (int r)
+                        [safe, files] (int r)
     {
         if (safe == nullptr || r == 0) return;
+        auto& p = safe->processor;
+        const int star = safe->slot;
+        if (r >= 2000) { StarPreset::apply (p, star, files[r - 2000].loadFileAsString(), files[r - 2000].getFileNameWithoutExtension()); return; }
+        if (r == 1001) { safe->askForName(); return; }
+        if (r == 1002) { juce::SystemClipboard::copyTextToClipboard (StarPreset::capture (p, star)); return; }
+        if (r == 1003) { StarPreset::apply (p, star, juce::SystemClipboard::getTextFromClipboard(), "paste"); return; }
+        if (r == 1004) { StarPreset::directory().revealToUser(); return; }
         if (r == 1000) r = juce::Random::getSystemRandom().nextInt (EngineRegistry::get().size()) + 1;
         safe->processor.setSlotEngine (safe->slot, r - 1);
     });
+}
+
+void StarPanel::askForName()
+{
+    auto* window = new juce::AlertWindow ("Save star " + ids::slotName (slot), "Its algorithm, controls and mix settings can be loaded into any star.", juce::MessageBoxIconType::NoIcon, this);
+    window->addTextEditor ("name", engineButton->name);
+    window->addButton ("Save", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    window->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    window->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer<StarPanel> (this), window] (int r)
+    {
+        if (r == 1 && safe != nullptr) StarPreset::save (safe->processor, safe->slot, window->getTextEditorContents ("name"));
+    }), true);
 }
 
 void StarPanel::resized()
@@ -176,13 +212,21 @@ void StarPanel::resized()
     pan->setBounds (R (12 + bw, 146, bw, 66));
     width->setBounds (R (12 + bw * 2, 146, bw, 66));
     predelay->setBounds (R (12 + bw * 3, 146, bw, 66));
-    mute->setBounds (R (250, 168, 68, 24));
+    mute->setBounds (R (250, 164, 68, 24));
+    predelaySync.setBounds (R (250, 192, 68, 22));
 }
 
 void StarPanel::updateMeters()
 {
     const float e = processor.network.telemetry.energy[(size_t) slot].load();
     const float w = processor.network.telemetry.weight[(size_t) slot].load();
+    // A fresh figure twice a second is easier to read
+    if (++cpuTicks >= 15)
+    {
+        cpuTicks = 0;
+        const float now = processor.network.telemetry.cpu[(size_t) slot].load() * 100.0f;
+        if (std::abs (now - cpu) > 0.05f) { cpu = now; repaint (cpuArea()); }
+    }
     if (std::abs (e - energy) > 0.002f || std::abs (w - weight) > 0.01f)
     {
         energy = e; weight = w;
@@ -225,6 +269,10 @@ void StarPanel::paint (juce::Graphics& g)
     g.setColour (palette::line.withAlpha (0.8f));
     g.fillRect (juce::Rectangle<float> (14 * s, 136 * s, 302 * s, 1.0f));
     drawSectionTitle (g, { 250 * s, 146 * s, 68 * s, 14 * s }, "MIX", colour);
+
+    g.setFont (AirverbsLookAndFeel::font (10.5f * s));
+    g.setColour (palette::textFaint);
+    g.drawText ("CPU " + juce::String (cpu, 1) + "%", cpuArea(), juce::Justification::centredRight);
 
     // energy meter
     auto meter = juce::Rectangle<float> (316 * s, 62 * s, 4 * s, 64 * s);

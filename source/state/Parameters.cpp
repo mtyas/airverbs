@@ -85,6 +85,40 @@ AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         }
         layout.add (std::move (g));
     }
+
+    // Added after version 0.77. In their own group at the end, so that no older parameter changes its place in the host's list
+    auto sync = std::make_unique<AudioProcessorParameterGroup> ("sync", "Sync & Sidechain", " | ");
+    sync->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::orbitSync, v }, "Orbit Sync",
+                                                            StringArray { "Free", "1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars" }, 0));
+    sync->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::duckSource, v }, "Duck Source",
+                                                            StringArray { "Input", "Sidechain", "Beat 1/8", "Beat 1/4", "Beat 1/2" }, 0));
+    sync->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::pulsarSource, v }, "Pulsar Source", StringArray { "Input", "Sidechain" }, 0));
+    for (int s = 0; s < numSlots; ++s)
+        sync->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::predelaySync (s), v }, "Star " + ids::slotName (s) + " Predelay Sync",
+                                                                StringArray { "Free", "1/64", "1/32", "1/16 T", "1/16", "1/8 T", "1/16 D", "1/8", "1/8 D", "1/4" }, 0));
+    layout.add (std::move (sync));
+
+    auto mod = std::make_unique<AudioProcessorParameterGroup> ("modulation", "Modulation", " | ");
+    StringArray targets;
+    for (int t = 0; t < (int) ModTarget::count; ++t) targets.add (modTargetName (t));
+    for (int i = 0; i < 2; ++i)
+    {
+        const auto name = "LFO " + String (i + 1);
+        mod->addChild (std::make_unique<AudioParameterFloat> (ParameterID { ids::lfo (i, "rate"), v }, name + " Rate", skewed (0.02f, 20.0f, 1.0f), 0.5f,
+            AudioParameterFloatAttributes().withStringFromValueFunction ([] (float x, int) { return String (x, x < 1.0f ? 2 : 1) + " Hz"; })));
+        mod->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::lfo (i, "sync"), v }, name + " Sync",
+                                                               StringArray { "Free", "1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars" }, 0));
+        mod->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::lfo (i, "shape"), v }, name + " Shape",
+                                                               StringArray { "Sine", "Triangle", "Saw Up", "Saw Down", "Square", "Steps", "Drift" }, 0));
+        mod->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::lfo (i, "target"), v }, name + " Target", targets, 0));
+        mod->addChild (std::make_unique<AudioParameterFloat> (ParameterID { ids::lfo (i, "depth"), v }, name + " Depth", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, biAttr));
+    }
+    mod->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::followTarget, v }, "Follower Target", targets, 0));
+    mod->addChild (std::make_unique<AudioParameterFloat> (ParameterID { ids::followDepth, v }, "Follower Depth", NormalisableRange<float> (-1.0f, 1.0f), 0.0f, biAttr));
+    mod->addChild (std::make_unique<AudioParameterFloat> (ParameterID { ids::followRelease, v }, "Follower Release", skewed (10.0f, 3000.0f, 300.0f), 300.0f,
+        AudioParameterFloatAttributes().withStringFromValueFunction ([] (float x, int) { return String (roundToInt (x)) + " ms"; })));
+    mod->addChild (std::make_unique<AudioParameterChoice> (ParameterID { ids::followSource, v }, "Follower Source", StringArray { "Input", "Sidechain" }, 0));
+    layout.add (std::move (mod));
     return layout;
 }
 

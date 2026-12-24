@@ -71,12 +71,16 @@ target_sources (Airverbs PRIVATE
     source/PluginProcessor.cpp
     source/dsp/EngineSlot.cpp
     source/dsp/Constellation.cpp
+    source/dsp/ImpulseResponse.cpp
     source/state/Parameters.cpp
     source/state/MidiLearn.cpp
     source/state/History.cpp
     source/presets/PresetManager.cpp
     source/presets/FactoryPresets.cpp
+    source/presets/StarPreset.cpp
     source/gui/PluginEditor.cpp
+    source/gui/ModulationPanel.cpp
+    source/gui/DecayPanel.cpp
     source/gui/AirverbsLookAndFeel.cpp
     source/gui/ConstellationView.cpp
     source/gui/StarPanel.cpp
@@ -88,7 +92,8 @@ target_compile_definitions (Airverbs PUBLIC
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0
-    JUCE_REPORT_APP_USAGE=0)
+    JUCE_REPORT_APP_USAGE=0
+    JUCE_MODAL_LOOPS_PERMITTED=1)   # the tests run the message loop
 
 target_link_libraries (Airverbs
     PRIVATE

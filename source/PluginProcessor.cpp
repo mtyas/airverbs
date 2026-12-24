@@ -25,6 +25,7 @@ private:
 AirverbsProcessor::AirverbsProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                          .withInput ("Sidechain", juce::AudioChannelSet::stereo(), false)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "AIRVERBS", createParameterLayout()),
       history (*this),
@@ -38,9 +39,14 @@ AirverbsProcessor::AirverbsProcessor()
     size = raw (ids::size); decay = raw (ids::decay); tone = raw (ids::tone);
     feedback = raw (ids::feedback); freeze = raw (ids::freeze); duck = raw (ids::duck);
     width = raw (ids::width); lowCut = raw (ids::lowCut); highCut = raw (ids::highCut);
+    orbitSync = raw (ids::orbitSync); duckSource = raw (ids::duckSource); pulsarSource = raw (ids::pulsarSource);
+    followTarget = raw (ids::followTarget); followDepth = raw (ids::followDepth); followRelease = raw (ids::followRelease); followSource = raw (ids::followSource);
+    for (int i = 0; i < (int) lfoRefs.size(); ++i)
+        lfoRefs[(size_t) i] = { raw (ids::lfo (i, "rate")), raw (ids::lfo (i, "sync")), raw (ids::lfo (i, "shape")), raw (ids::lfo (i, "target")), raw (ids::lfo (i, "depth")) };
     for (int s = 0; s < numSlots; ++s)
     {
         auto& r = slotRefs[(size_t) s];
+        r.predelaySync = raw (ids::predelaySync (s));
         r.engine = raw (ids::engine (s)); r.level = raw (ids::level (s)); r.pan = raw (ids::pan (s));
         r.width = raw (ids::slotWidth (s)); r.predelay = raw (ids::predelay (s)); r.mute = raw (ids::mute (s));
         for (int k = 0; k < EngineRegistry::maxControls; ++k) r.controls[(size_t) k] = raw (ids::control (s, k));
@@ -67,6 +73,7 @@ void AirverbsProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     syncEngineRequests();
     network.prepare (sampleRate, samplesPerBlock);
+    sidechain.assign ((size_t) std::max (1, samplesPerBlock), 0.0f);
 }
 
 bool AirverbsProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -75,6 +82,11 @@ bool AirverbsProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
     const auto in = layouts.getMainInputChannelSet();
     if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono()) return false;
     if (in != juce::AudioChannelSet::stereo() && in != juce::AudioChannelSet::mono()) return false;
+    if (layouts.inputBuses.size() > 1)
+    {
+        const auto& side = layouts.inputBuses.getReference (1);
+        if (! side.isDisabled() && side != juce::AudioChannelSet::stereo() && side != juce::AudioChannelSet::mono()) return false;
+    }
     return in.size() <= out.size();
 }
 
@@ -88,14 +100,47 @@ void AirverbsProcessor::readParams (NetworkParams& p)
     p.macros.size = size->load(); p.macros.decay = decay->load(); p.macros.tone = tone->load();
     p.feedback = feedback->load(); p.freeze = freeze->load() > 0.5f; p.duck = duck->load();
     p.width = width->load(); p.lowCut = lowCut->load(); p.highCut = highCut->load();
+    p.orbitBeats = SyncRates::orbit[(size_t) juce::jlimit (0, (int) SyncRates::orbit.size() - 1, (int) orbitSync->load())];
+    p.duckSource = (DuckSource) juce::jlimit (0, (int) DuckSource::count - 1, (int) duckSource->load());
+    p.pulsarSidechain = pulsarSource->load() > 0.5f;
+    auto target = [] (float value) { return (ModTarget) juce::jlimit (0, (int) ModTarget::count - 1, (int) value); };
+    for (size_t i = 0; i < lfoRefs.size(); ++i)
+    {
+        const auto& r = lfoRefs[i];
+        p.lfos[i] = { r.rate->load(), lfoBeats[(size_t) juce::jlimit (0, (int) lfoBeats.size() - 1, (int) r.sync->load())], r.depth->load(),
+                      (LfoShape) juce::jlimit (0, (int) LfoShape::count - 1, (int) r.shape->load()), target (r.target->load()) };
+    }
+    p.follower = { target (followTarget->load()), followDepth->load(), followRelease->load(), followSource->load() > 0.5f };
     for (int s = 0; s < numSlots; ++s)
     {
         auto& r = slotRefs[(size_t) s];
         auto& sp = p.slots[(size_t) s];
         sp.engine = (int) r.engine->load(); sp.levelDb = r.level->load(); sp.pan = r.pan->load();
         sp.width = r.width->load(); sp.predelayMs = r.predelay->load(); sp.mute = r.mute->load() > 0.5f;
+        if (const int sync = juce::jlimit (0, (int) SyncRates::predelay.size() - 1, (int) r.predelaySync->load()); sync > 0)
+            sp.predelayMs = SyncRates::predelayMs (sync, p.bpm);
         for (int k = 0; k < EngineRegistry::maxControls; ++k) sp.controls[(size_t) k] = r.controls[(size_t) k]->load();
     }
+}
+
+NetworkParams AirverbsProcessor::getSettings()
+{
+    NetworkParams p;
+    p.bpm = hostBpm.load();
+    readParams (p);
+    return p;
+}
+
+void AirverbsProcessor::readTransport (NetworkParams& p)
+{
+    p.playing = false;
+    if (auto* head = getPlayHead())
+        if (const auto pos = head->getPosition())
+        {
+            if (const auto bpm = pos->getBpm(); bpm && *bpm > 1.0) p.bpm = *bpm;
+            if (const auto ppq = pos->getPpqPosition(); ppq && pos->getIsPlaying()) { p.ppq = *ppq; p.playing = true; }
+        }
+    hostBpm.store (p.bpm);
 }
 
 void AirverbsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -103,14 +148,30 @@ void AirverbsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     juce::ScopedNoDenormals noDenormals;
     midiLearn.processMidi (midi);
 
-    const int numIn = getTotalNumInputChannels(), numOut = getTotalNumOutputChannels();
+    // The sidechain first: with a mono input its channels overlap the outputs
+    const int numSamples = buffer.getNumSamples();
+    const float* key = nullptr;
+    if (auto* bus = getBus (true, 1); bus != nullptr && bus->isEnabled() && numSamples <= (int) sidechain.size())
+    {
+        const auto side = getBusBuffer (buffer, true, 1);
+        if (const int channels = side.getNumChannels(); channels > 0)
+        {
+            juce::FloatVectorOperations::copy (sidechain.data(), side.getReadPointer (0), numSamples);
+            for (int ch = 1; ch < channels; ++ch) juce::FloatVectorOperations::add (sidechain.data(), side.getReadPointer (ch), numSamples);
+            juce::FloatVectorOperations::multiply (sidechain.data(), 1.0f / (float) channels, numSamples);
+            key = sidechain.data();
+        }
+    }
+
+    const int numIn = getMainBusNumInputChannels(), numOut = getMainBusNumOutputChannels();
     if (numIn == 1 && numOut == 2)
         buffer.copyFrom (1, 0, buffer, 0, 0, buffer.getNumSamples());
     for (int ch = std::max (numIn, numIn == 1 && numOut == 2 ? 2 : numIn); ch < numOut; ++ch)
         buffer.clear (ch, 0, buffer.getNumSamples());
 
+    readTransport (params);
     readParams (params);
-    network.process (buffer.getArrayOfWritePointers(), numOut, buffer.getNumSamples(), params);
+    network.process (buffer.getArrayOfWritePointers(), numOut, numSamples, params, key);
 }
 
 juce::AudioProcessorEditor* AirverbsProcessor::createEditor() { return new AirverbsEditor (*this); }
@@ -154,7 +215,15 @@ void AirverbsProcessor::setStateInformation (const void* data, int size)
     if (! root.hasType ("AIRVERBS_STATE")) return;
 
     auto state = root.getChildWithName (apvts.state.getType());
-    if (state.isValid()) apvts.replaceState (state);
+    if (state.isValid())
+    {
+        // Sessions from before a parameter existed get its default, not whatever was set before
+        for (auto* parameter : getParameters())
+            if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (parameter))
+                if (! state.getChildWithProperty ("id", p->paramID).isValid())
+                    state.appendChild (juce::ValueTree ("PARAM", { { "id", p->paramID }, { "value", p->convertFrom0to1 (p->getDefaultValue()) } }), nullptr);
+        apvts.replaceState (state);
+    }
     midiLearn.fromValueTree (root.getChildWithName ("MIDI_MAP"));
     auto ui = root.getChildWithName ("UI");
     if (ui.isValid()) uiState.copyPropertiesAndChildrenFrom (ui, nullptr);

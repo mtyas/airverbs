@@ -54,10 +54,13 @@ public:
     juce::ValueTree uiState { "UI" }; // editor size, camera etc.
 
     void syncEngineRequests();
+    /** The current settings, for rendering an impulse response. Any thread. */
+    NetworkParams getSettings();
 
 private:
     class LoaderThread;
     void readParams (NetworkParams&);
+    void readTransport (NetworkParams&);
 
     std::unique_ptr<LoaderThread> loader;
     NetworkParams params;
@@ -65,12 +68,17 @@ private:
     struct SlotRefs
     {
         std::atomic<float>* engine; std::atomic<float>* level; std::atomic<float>* pan; std::atomic<float>* width;
-        std::atomic<float>* predelay; std::atomic<float>* mute;
+        std::atomic<float>* predelay; std::atomic<float>* mute; std::atomic<float>* predelaySync;
         std::array<std::atomic<float>*, EngineRegistry::maxControls> controls;
     };
     std::array<SlotRefs, numSlots> slotRefs;
     std::atomic<float> *mix, *output, *input, *topology, *morph, *vecX, *vecY, *orbitRate, *orbitDepth, *orbitShape,
-                       *size, *decay, *tone, *feedback, *freeze, *duck, *width, *lowCut, *highCut;
+                       *size, *decay, *tone, *feedback, *freeze, *duck, *width, *lowCut, *highCut,
+                       *orbitSync, *duckSource, *pulsarSource, *followTarget, *followDepth, *followRelease, *followSource;
+    struct LfoRefs { std::atomic<float> *rate, *sync, *shape, *target, *depth; };
+    std::array<LfoRefs, 2> lfoRefs;
+    std::atomic<double> hostBpm { 120.0 };
+    std::vector<float> sidechain;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AirverbsProcessor)
 };

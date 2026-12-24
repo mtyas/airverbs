@@ -364,6 +364,18 @@ void IconButton::drawIcon (juce::Graphics& g, Icon icon, juce::Rectangle<float> 
             p.startNewSubPath (x + w * 0.5f, y); p.lineTo (x + w * 0.5f, y + h * 0.45f);
             g.strokePath (p, stroke);
             break;
+        case Icon::Wave:
+            p.startNewSubPath (x, y + h * 0.5f);
+            p.cubicTo (x + w * 0.2f, y - h * 0.1f, x + w * 0.3f, y - h * 0.1f, x + w * 0.5f, y + h * 0.5f);
+            p.cubicTo (x + w * 0.7f, y + h * 1.1f, x + w * 0.8f, y + h * 1.1f, x + w, y + h * 0.5f);
+            g.strokePath (p, stroke);
+            break;
+        case Icon::Decay:
+            p.startNewSubPath (x + w * 0.05f, y + h * 0.05f); p.lineTo (x + w * 0.05f, y + h * 0.95f); p.lineTo (x + w, y + h * 0.95f);
+            p.startNewSubPath (x + w * 0.2f, y + h * 0.1f);
+            p.quadraticTo (x + w * 0.3f, y + h * 0.7f, x + w * 0.95f, y + h * 0.72f);
+            g.strokePath (p, stroke);
+            break;
         case Icon::Compare:
             g.setFont (AirverbsLookAndFeel::font (h * 0.95f, true));
             g.drawText ("A/B", r.expanded (w * 0.3f, 0), juce::Justification::centred);

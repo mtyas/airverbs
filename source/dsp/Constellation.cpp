@@ -1,4 +1,5 @@
 #include "Constellation.h"
+#include <chrono>
 
 namespace airverbs
 {
@@ -41,10 +42,13 @@ void Constellation::prepare (double sr, int /*maxBlock*/)
     widthSmooth.reset (sr, 30.0, 1.0);
     morphSmooth.reset (sr, 60.0, 0.5);
     duckSmooth.reset (sr, 30.0, 0.0);
+    pumpSmooth.reset (sr, 3.0, 0.0);
     for (auto& w : weightSmooth) w.reset (sr, 25.0, 0.5);
     for (auto& m : muteSmooth) m.reset (sr, 15.0, 1.0);
     fbRingL.fill (0.0); fbRingR.fill (0.0); fbWrite = 0;
     peakL = peakR = 0.0;
+    lfoPosition.fill (0.0);
+    followEnv = 0.0;
 }
 
 bool Constellation::serviceLoaders()
@@ -68,7 +72,8 @@ void Constellation::computeWeights (double x, double y, std::array<double, 4>& w
 void Constellation::updateOrbit (const NetworkParams& p, int n)
 {
     const double dt = (double) n / sampleRate;
-    orbitPhase += p.orbitRate * dt;
+    const double rate = p.orbitBeats > 0.0 ? p.bpm / 60.0 / p.orbitBeats : p.orbitRate;
+    orbitPhase = p.orbitBeats > 0.0 ? beat / p.orbitBeats : orbitPhase + rate * dt;
     orbitPhase -= std::floor (orbitPhase);
     const double ph = orbitPhase * 2.0 * pi;
     double ox = 0.0, oy = 0.0;
@@ -80,14 +85,14 @@ void Constellation::updateOrbit (const NetworkParams& p, int n)
         case OrbitShape::Pendulum:  ox = std::sin (ph); oy = 0.0; break;
         case OrbitShape::Drift:
         {
-            driftClock += p.orbitRate * dt;
+            driftClock += rate * dt;
             if (driftClock >= 1.0)
             {
                 driftClock -= std::floor (driftClock);
                 std::uniform_real_distribution<double> d (-1.0, 1.0);
                 driftTX = d (rng); driftTY = d (rng);
             }
-            const double c = 1.0 - std::exp (-dt * std::max (0.05, p.orbitRate) * 3.0);
+            const double c = 1.0 - std::exp (-dt * std::max (0.05, rate) * 3.0);
             driftX += (driftTX - driftX) * c;
             driftY += (driftTY - driftY) * c;
             ox = driftX; oy = driftY;
@@ -99,9 +104,64 @@ void Constellation::updateOrbit (const NetworkParams& p, int n)
     curY = clamp01 (p.vecY + p.orbitDepth * 0.5 * oy);
 }
 
-void Constellation::process (float* const* ch, int numCh, int numSamples, const NetworkParams& p)
+void Constellation::modulate (NetworkParams& p, const double* inL, const double* inR, int n, const float* sidechain)
+{
+    auto apply = [&p] (ModTarget target, double v)
+    {
+        switch (target)
+        {
+            case ModTarget::Mix:       p.mix = clamp01 (p.mix + v); break;
+            case ModTarget::Morph:     p.morph = clamp01 (p.morph + v); break;
+            case ModTarget::Size:      p.macros.size = std::clamp (p.macros.size + v, -1.0, 1.0); break;
+            case ModTarget::Decay:     p.macros.decay = std::clamp (p.macros.decay + v, -1.0, 1.0); break;
+            case ModTarget::Tone:      p.macros.tone = std::clamp (p.macros.tone + v, -1.0, 1.0); break;
+            case ModTarget::Regen:     p.feedback = clamp01 (p.feedback + v); break;
+            case ModTarget::Width:     p.width = std::clamp (p.width + v, 0.0, 2.0); break;
+            case ModTarget::LowCut:    p.lowCut = std::clamp (p.lowCut * std::pow (2.0, v * 4.0), 20.0, 1200.0); break;
+            case ModTarget::HighCut:   p.highCut = std::clamp (p.highCut * std::pow (2.0, v * 4.0), 1000.0, 20000.0); break;
+            case ModTarget::ListenerX: p.vecX = clamp01 (p.vecX + 0.5 * v); break;
+            case ModTarget::ListenerY: p.vecY = clamp01 (p.vecY + 0.5 * v); break;
+            case ModTarget::LevelA: case ModTarget::LevelB: case ModTarget::LevelC: case ModTarget::LevelD:
+            {
+                auto& level = p.slots[(size_t) ((int) target - (int) ModTarget::LevelA)].levelDb;
+                level = std::clamp (level + 24.0 * v, -48.0, 6.0);
+                break;
+            }
+            case ModTarget::PanA: case ModTarget::PanB: case ModTarget::PanC: case ModTarget::PanD:
+            {
+                auto& pan = p.slots[(size_t) ((int) target - (int) ModTarget::PanA)].pan;
+                pan = std::clamp (pan + v, -1.0, 1.0);
+                break;
+            }
+            default: break;
+        }
+    };
+
+    for (size_t i = 0; i < p.lfos.size(); ++i)
+    {
+        const auto& lfo = p.lfos[i];
+        if (lfo.beats > 0.0) lfoPosition[i] = beat / lfo.beats;
+        else lfoPosition[i] = std::fmod (lfoPosition[i] + lfo.rate * n / sampleRate, 1048576.0);
+        const double v = lfoValue (lfo.shape, lfoPosition[i]);
+        telemetry.modulator[i].store ((float) v);
+        apply (lfo.target, v * lfo.depth);
+    }
+
+    // A quick attack and an adjustable release, on the peak of each short block
+    double peak = 0.0;
+    if (p.follower.sidechain && sidechain != nullptr) for (int i = 0; i < n; ++i) peak = std::max (peak, (double) std::abs (sidechain[i]));
+    else for (int i = 0; i < n; ++i) peak = std::max (peak, 0.5 * std::abs (inL[i] + inR[i]));
+    const double ms = peak > followEnv ? 5.0 : std::max (1.0, p.follower.releaseMs);
+    followEnv = peak + (followEnv - peak) * std::exp (-1000.0 * n / (ms * sampleRate));
+    const double follow = clamp01 (followEnv * 4.0);    // full from -12 dBFS, like the ducker
+    telemetry.modulator[2].store ((float) follow);
+    apply (p.follower.target, follow * p.follower.depth);
+}
+
+void Constellation::process (float* const* ch, int numCh, int numSamples, const NetworkParams& p, const float* sidechain)
 {
     if (numCh <= 0) return;
+    if (p.playing) beat = p.ppq;
     float* L = ch[0];
     float* R = numCh > 1 ? ch[1] : ch[0];
 
@@ -110,7 +170,11 @@ void Constellation::process (float* const* ch, int numCh, int numSamples, const 
     {
         const int n = std::min (chunk, numSamples - start);
         for (int i = 0; i < n; ++i) { inL[(size_t) i] = L[start + i]; inR[(size_t) i] = R[start + i]; }
-        processChunk (inL.data(), inR.data(), outL.data(), outR.data(), n, p);
+        const float* key = sidechain != nullptr ? sidechain + start : nullptr;
+        NetworkParams now = p;
+        modulate (now, inL.data(), inR.data(), n, key);
+        processChunk (inL.data(), inR.data(), outL.data(), outR.data(), n, now, key);
+        beat += n / sampleRate * p.bpm / 60.0;
         if (numCh > 1)
             for (int i = 0; i < n; ++i) { L[start + i] = (float) outL[(size_t) i]; R[start + i] = (float) outR[(size_t) i]; }
         else
@@ -118,7 +182,7 @@ void Constellation::process (float* const* ch, int numCh, int numSamples, const 
     }
 }
 
-void Constellation::processChunk (const double* inL, const double* inR, double* outL, double* outR, int n, const NetworkParams& p)
+void Constellation::processChunk (const double* inL, const double* inR, double* outL, double* outR, int n, const NetworkParams& p, const float* sidechain)
 {
     const auto topo = p.topology;
     const bool splitTopology = topo == Topology::Prism || topo == Topology::Dimension || topo == Topology::Pulsar;
@@ -174,8 +238,13 @@ void Constellation::processChunk (const double* inL, const double* inR, double* 
 
     auto runSlot = [&] (int k)
     {
+        const auto begin = std::chrono::steady_clock::now();
         slots[(size_t) k].process (slotInL[(size_t) k].data(), slotInR[(size_t) k].data(),
                                    slotOutL[(size_t) k].data(), slotOutR[(size_t) k].data(), n, p.slots[(size_t) k], p.macros);
+        const double share = std::chrono::duration<double> (std::chrono::steady_clock::now() - begin).count() * sampleRate / n;
+        auto& cpu = cpuState[(size_t) k];
+        cpu += (share - cpu) * std::min (1.0, 2.0 * n / sampleRate);
+        telemetry.cpu[(size_t) k].store ((float) cpu);
     };
     // In series topologies a muted star becomes a bypass: its input continues downstream.
     auto forward = [&] (int k, int dest, double addDry, const double* srcL, const double* srcR)
@@ -318,7 +387,7 @@ void Constellation::processChunk (const double* inL, const double* inR, double* 
             double tAcc = 0.0;
             for (int i = 0; i < n; ++i)
             {
-                const double m = (XL[i] + XR[i]) * 0.5;
+                const double m = p.pulsarSidechain && sidechain != nullptr ? (double) sidechain[i] : (XL[i] + XR[i]) * 0.5;
                 const double f = fastEnv.process (m), sl = slowEnv.process (m);
                 const double t = clamp01 ((f / (sl + 1.0e-6) - 1.0) * sens * 0.5);
                 const double ts = transientSmooth.next (t);
@@ -386,6 +455,8 @@ void Constellation::processChunk (const double* inL, const double* inR, double* 
     }
     const bool doLow = p.lowCut > 20.5, doHigh = p.highCut < 19900.0;
     const double outT = dbToGain (p.outputDb);
+    const double beatsPerSample = p.bpm / 60.0 / sampleRate;
+    const double pumpBeats = p.duckSource == DuckSource::Beat8 ? 0.5 : p.duckSource == DuckSource::Beat4 ? 1.0 : p.duckSource == DuckSource::Beat2 ? 2.0 : 0.0;
     for (int i = 0; i < n; ++i)
     {
         double l = wetL[(size_t) i], r = wetR[(size_t) i];
@@ -395,8 +466,18 @@ void Constellation::processChunk (const double* inL, const double* inR, double* 
         if (doLow)  { for (int st = 0; st < 2; ++st) { l = lowCutL[st].highpass (l);  r = lowCutR[st].highpass (r); } }
         if (doHigh) { for (int st = 0; st < 2; ++st) { l = highCutL[st].lowpass (l); r = highCutR[st].lowpass (r); } }
 
-        const double env = duckEnv.process ((dryL[(size_t) i] + dryR[(size_t) i]) * 0.5);
-        const double duckG = 1.0 - duckSmooth.next (p.duck) * clamp01 (env * 4.0) * 0.95;
+        // A connected sidechain or the beat can hold the reverb down in place of the input
+        const bool fromSidechain = p.duckSource == DuckSource::Sidechain && sidechain != nullptr;
+        const double env = duckEnv.process (fromSidechain ? (double) sidechain[i] : (dryL[(size_t) i] + dryR[(size_t) i]) * 0.5);
+        double pump = 0.0;
+        if (pumpBeats > 0.0)
+        {
+            const double phase = (beat + i * beatsPerSample) / pumpBeats;
+            const double left = 1.0 - (phase - std::floor (phase));
+            pump = left * left;
+        }
+        pump = pumpSmooth.next (pump);
+        const double duckG = 1.0 - duckSmooth.next (p.duck) * (pumpBeats > 0.0 ? pump : clamp01 (env * 4.0)) * 0.95;
 
         const double mx = mixSmooth.next (p.mix);
         const double dryG = std::cos (mx * pi * 0.5), wetG = std::sin (mx * pi * 0.5);

@@ -35,6 +35,7 @@ private:
     void showMidiMenu();
     void showAbout();
     void updateTopology (int t);
+    void showPopup (std::unique_ptr<juce::Component>, juce::Component& button);
     juce::Rectangle<int> L (float x, float y, float w, float h) const;
 
     AirverbsProcessor& processor;
@@ -53,6 +54,8 @@ private:
                historyButton { IconButton::Icon::History, "Undo history" },
                dice { IconButton::Icon::Dice, "Randomise the whole constellation" },
                midi { IconButton::Icon::Midi, "MIDI learn: right-click any control to learn. Click for mappings." },
+               modulation { IconButton::Icon::Wave, "Modulation: two LFOs and an envelope follower that move the controls" },
+               decayView { IconButton::Icon::Decay, "Decay: see how the reverb dies away and save it as an impulse response" },
                info { IconButton::Icon::Info, "About Airverbs" };
     std::unique_ptr<PresetNameButton> presetName;
 
@@ -66,6 +69,8 @@ private:
     std::unique_ptr<AirKnob> orbitRate, orbitDepth, vecX, vecY;
     juce::ComboBox orbitShape;
     std::unique_ptr<juce::ComboBoxParameterAttachment> orbitShapeAttachment;
+    juce::ComboBox orbitSync, duckSource, pulsarSource;
+    std::unique_ptr<juce::ComboBoxParameterAttachment> orbitSyncAttachment, duckSourceAttachment, pulsarSourceAttachment;
     juce::TextButton recentre { "Centre" };
 
     // space
@@ -75,6 +80,7 @@ private:
     // output
     std::unique_ptr<AirKnob> duck, width, lowCut, highCut, input, mix, output;
 
+    juce::Component::SafePointer<juce::CallOutBox> popup;   // its content refers to the processor, so it closes with this window
     std::unique_ptr<PresetBrowser> browser;
     // The GL view is a native surface that sits above every JUCE child, so while an overlay is
     // open we hide it and paint a frozen frame of it instead.
