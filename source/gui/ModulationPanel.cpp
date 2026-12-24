@@ -31,7 +31,7 @@ ModulationPanel::ModulationPanel (AirverbsProcessor& p) : processor (p)
             row.first = &addChoice (ids::followSource, "Which signal the follower listens to. With no sidechain connected, the input is used.");
         row.target = &addChoice (lfo ? ids::lfo (i, "target") : ids::followTarget, "The control that moves. Off switches this modulator off.");
     }
-    setSize (420, 346);
+    setSize (420, 490);
     startTimerHz (30);
 }
 
@@ -64,19 +64,61 @@ void ModulationPanel::timerCallback()
 {
     for (int i = 0; i < 3; ++i)
     {
+        auto& t = trail[(size_t) i];
         const float v = processor.network.telemetry.modulator[(size_t) i].load();
-        if (std::abs (v - shown[(size_t) i]) < 0.005f) continue;
+        std::move (t.begin() + 1, t.end(), t.begin());
+        t.back() = v;
         shown[(size_t) i] = v;
         repaint (216, rowTop (i) + 78, 110, 8);
+        repaint (graph (i).toNearestInt());
     }
+}
+
+int ModulationPanel::graphAt (juce::Point<float> p) const
+{
+    for (int i = 0; i < 3; ++i) if (graph (i).contains (p)) return i;
+    return -1;
+}
+
+void ModulationPanel::mouseMove (const juce::MouseEvent& e)
+{
+    setMouseCursor (graphAt (e.position) >= 0 ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+}
+
+// The knobs do the work, so that MIDI learn, undo and the host see the same as when they are turned
+void ModulationPanel::mouseDown (const juce::MouseEvent& e)
+{
+    dragged = e.mods.isPopupMenu() ? -1 : graphAt (e.position);
+    last = e.position;
+    if (dragged >= 0) for (auto* k : { rows[(size_t) dragged].speed.get(), rows[(size_t) dragged].depth.get() }) k->startedDragging();
+}
+
+void ModulationPanel::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragged < 0) return;
+    const float fine = e.mods.isShiftDown() ? 0.15f : 1.0f;
+    const auto move = [fine] (AirKnob& k, float amount)
+    {
+        k.setValue (k.proportionOfLengthToValue (juce::jlimit (0.0, 1.0, k.valueToProportionOfLength (k.getValue()) + fine * amount)), juce::sendNotificationSync);
+    };
+    auto& row = rows[(size_t) dragged];
+    move (*row.speed, (e.position.x - last.x) / 392.0f * (dragged < 2 ? -1.0f : 1.0f));    // pulling the wave apart slows it down
+    move (*row.depth, (last.y - e.position.y) / 120.0f);
+    last = e.position;
+}
+
+void ModulationPanel::mouseUp (const juce::MouseEvent&)
+{
+    if (dragged >= 0) for (auto* k : { rows[(size_t) dragged].speed.get(), rows[(size_t) dragged].depth.get() }) k->stoppedDragging();
+    dragged = -1;
 }
 
 void ModulationPanel::paint (juce::Graphics& g)
 {
     g.fillAll (palette::panel);
-    g.setFont (AirverbsLookAndFeel::font (13.0f));
+    g.setFont (AirverbsLookAndFeel::font (12.0f));
     g.setColour (palette::textDim);
-    g.drawText ("Movement added on top of the knobs", 14, 10, 390, 18, juce::Justification::centredLeft);
+    g.drawText ("Movement added on top of the knobs. Drag a graph: sideways for speed, up and down for depth.", 14, 10, 396, 18, juce::Justification::centredLeft);
     for (int i = 0; i < 3; ++i)
     {
         const int y = rowTop (i);
@@ -91,6 +133,25 @@ void ModulationPanel::paint (juce::Graphics& g)
         const float v = shown[(size_t) i], start = i < 2 ? bar.getCentreX() : bar.getX(), length = v * (i < 2 ? 0.5f : 1.0f) * bar.getWidth();
         g.setColour (modColour);
         g.fillRoundedRectangle (bar.withX (std::min (start, start + length)).withWidth (std::abs (length)), 2.0f);
+
+        // The movement of the last three seconds, as tall as its depth, newest on the right
+        const auto area = graph (i);
+        g.setColour (juce::Colour (0xff07080a));
+        g.fillRoundedRectangle (area, 4.0f);
+        const bool on = rows[(size_t) i].target->getSelectedId() > 1;
+        const float depth = (float) rows[(size_t) i].depth->getValue(), half = area.getHeight() * 0.5f - 4.0f;
+        g.setColour (palette::line);
+        g.fillRect (area.withHeight (1.0f).withCentre (area.getCentre()));
+        juce::Path wave;
+        const auto& t = trail[(size_t) i];
+        for (size_t k = 0; k < t.size(); ++k)
+        {
+            const juce::Point<float> p (area.getX() + 4.0f + (area.getWidth() - 12.0f) * (float) k / (float) (t.size() - 1), area.getCentreY() - half * depth * t[k]);
+            if (k == 0) wave.startNewSubPath (p); else wave.lineTo (p);
+        }
+        g.setColour (modColour.withAlpha (on ? 1.0f : 0.4f));
+        g.strokePath (wave, juce::PathStrokeType (1.6f));
+        g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ area.getRight() - 8.0f, area.getCentreY() - half * depth * t.back() }));
     }
 }
 

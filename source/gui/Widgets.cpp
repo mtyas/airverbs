@@ -91,8 +91,9 @@ void AirKnob::valueChanged() { updateTooltip(); repaint(); }
 void AirKnob::paint (juce::Graphics& g)
 {
     auto b = getLocalBounds().toFloat();
-    const float labelH = juce::jmax (9.0f, b.getWidth() * 0.2f);
-    auto textArea = b.removeFromBottom (labelH);
+    const float textH = textHeight();
+    const auto valueArea = b.removeFromBottom (textH);
+    const auto labelArea = b.removeFromBottom (textH);
     const float side = juce::jmin (b.getWidth(), b.getHeight());
     auto knobArea = juce::Rectangle<float> (side, side).withCentre (b.getCentre());
 
@@ -102,7 +103,7 @@ void AirKnob::paint (juce::Graphics& g)
     const float aV = a0 + norm * (a1 - a0);
     const float aFrom = bipolar ? (a0 + a1) * 0.5f : a0;
     const auto centre = knobArea.getCentre();
-    const float rArc = side * 0.5f - 1.5f;
+    const float rArc = side * 0.45f;
 
     // track
     juce::Path track;
@@ -128,13 +129,25 @@ void AirKnob::paint (juce::Graphics& g)
         const int frameSize = strip.getWidth();
         const int frames = strip.getHeight() / frameSize;
         const int f = juce::jlimit (0, frames - 1, juce::roundToInt (norm * (float) (frames - 1)));
-        auto dst = knobArea.reduced (side * 0.07f);
+        auto dst = knobArea.reduced (side * 0.09f);
         g.drawImage (strip, dst.getX(), dst.getY(), dst.getWidth(), dst.getHeight(), 0, f * frameSize, frameSize, frameSize);
     }
     else
     {
         g.setColour (palette::panelHi);
         g.fillEllipse (knobArea.reduced (side * 0.12f));
+    }
+
+    // what a modulator adds, moving
+    if (modulated >= 0.0f)
+    {
+        const float aM = a0 + modulated * (a1 - a0);
+        const auto colour = juce::Colour (0xffc9b6ff);
+        juce::Path arc;
+        arc.addCentredArc (centre.x, centre.y, rArc, rArc, 0.0f, std::min (aV, aM), std::max (aV, aM), true);
+        g.setColour (colour.withAlpha (0.8f));
+        g.strokePath (arc, juce::PathStrokeType (side * 0.05f));
+        g.fillEllipse (juce::Rectangle<float> (side * 0.1f, side * 0.1f).withCentre (centre.getPointOnCircumference (rArc, aM)));
     }
 
     // MIDI learn pulse / mapped badge
@@ -151,15 +164,19 @@ void AirKnob::paint (juce::Graphics& g)
     }
 
     // label / value
-    const bool showValue = hovering || isMouseButtonDown();
-    g.setFont (AirverbsLookAndFeel::font (labelH * 0.78f, ! showValue));
-    g.setColour (showValue ? accent.brighter (0.3f) : palette::textDim);
-    g.drawFittedText (showValue ? valueText() : label.toUpperCase(), textArea.toNearestInt(), juce::Justification::centred, 1, 0.8f);
+    const bool lit = hovering || isMouseButtonDown();
+    g.setFont (AirverbsLookAndFeel::font (textH * 0.84f, true));
+    g.setColour (lit ? palette::text : palette::textDim);
+    g.drawFittedText (label.toUpperCase(), labelArea.toNearestInt(), juce::Justification::centred, 1, 0.75f);
+    g.setFont (AirverbsLookAndFeel::font (textH * 0.92f));
+    g.setColour (lit ? accent.brighter (0.3f) : palette::text.withAlpha (0.85f));
+    g.drawFittedText (valueText(), valueArea.toNearestInt(), juce::Justification::centred, 1, 0.75f);
 }
 
 void AirKnob::mouseDown (const juce::MouseEvent& e)
 {
     if (e.mods.isPopupMenu()) { showContextMenu(); return; }
+    typing = overValue (e.getPosition()); // unless this turns out to be a drag
     setMouseDragSensitivity (e.mods.isShiftDown() ? 1400 : 220);
     juce::Slider::mouseDown (e);
 }
@@ -167,7 +184,62 @@ void AirKnob::mouseDown (const juce::MouseEvent& e)
 void AirKnob::mouseUp (const juce::MouseEvent& e)
 {
     if (! e.mods.isPopupMenu()) juce::Slider::mouseUp (e);
+    if (typing && ! e.mods.isPopupMenu()) typeValue();
     repaint();
+}
+
+void AirKnob::mouseDrag (const juce::MouseEvent& e)
+{
+    if (e.mods.isPopupMenu()) return;
+    if (e.mouseWasDraggedSinceMouseDown()) typing = false;
+    juce::Slider::mouseDrag (e);
+}
+
+void AirKnob::mouseMove (const juce::MouseEvent& e)
+{
+    juce::Slider::mouseMove (e);
+    setMouseCursor (overValue (e.getPosition()) ? juce::MouseCursor::IBeamCursor : juce::MouseCursor::NormalCursor);
+}
+
+void AirKnob::mouseDoubleClick (const juce::MouseEvent& e) { if (! overValue (e.getPosition())) juce::Slider::mouseDoubleClick (e); }
+
+void AirKnob::setModulated (float position)
+{
+    if (std::abs (position - modulated) < 0.002f) return;
+    modulated = position;
+    repaint();
+}
+
+void AirKnob::typeValue()
+{
+    editor = std::make_unique<juce::TextEditor>();
+    editor->setJustification (juce::Justification::centred);
+    editor->setFont (AirverbsLookAndFeel::font (textHeight() * 0.95f));
+    editor->setBorder ({});
+    editor->setIndents (1, 0);
+    editor->setText (valueText(), false);
+    addAndMakeVisible (*editor);
+    editor->setBounds (getLocalBounds().removeFromBottom (juce::roundToInt (textHeight()) + 3));
+    const auto finish = [safe = juce::Component::SafePointer<AirKnob> (this)] (bool use)
+    {
+        if (safe == nullptr || safe->editor == nullptr) return;
+        auto& self = *safe;
+        const auto text = self.editor->getText().trim();
+        if (use && text.isNotEmpty() && text != self.valueText())
+        {
+            const auto range = self.param->getNormalisableRange();
+            const float value = self.formatter ? range.convertFrom0to1 (readBack ([&self] (float v, int) { return self.formatter (v); }, { 0.0f, 1.0f }) (text))
+                                               : range.convertFrom0to1 (self.param->getValueForText (text));
+            juce::Slider::ScopedDragNotification gesture (self);
+            self.setValue (value, juce::sendNotificationSync);
+        }
+        juce::MessageManager::callAsync ([safe] { if (safe != nullptr) safe->editor.reset(); }); // it is still calling us
+    };
+    editor->onReturnKey = [finish] { finish (true); };
+    editor->onFocusLost = [finish] { finish (true); };
+    editor->onEscapeKey = [finish] { finish (false); };
+    editor->selectAll();
+    editor->grabKeyboardFocus();
 }
 
 void AirKnob::mouseEnter (const juce::MouseEvent& e) { hovering = true; juce::Slider::mouseEnter (e); repaint(); }
@@ -190,6 +262,7 @@ void AirKnob::showContextMenu()
     m.addItem (2, mapping.isEmpty() ? juce::String ("Forget MIDI") : "Forget MIDI (" + mapping + ")", mapping.isNotEmpty());
     m.addSeparator();
     m.addItem (3, "Reset to default");
+    m.addItem (4, "Type a value...");
     juce::Component::SafePointer<AirKnob> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this), [safe] (int r)
     {
@@ -207,6 +280,7 @@ void AirKnob::showContextMenu()
             self.param->setValueNotifyingHost (self.param->getDefaultValue());
             self.param->endChangeGesture();
         }
+        else if (r == 4) self.typeValue();
         self.updateTooltip();
         self.repaint();
     });

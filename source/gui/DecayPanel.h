@@ -19,8 +19,14 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override { save.setBounds (getWidth() - 184, getHeight() - 40, 170, 28); }
     bool isReady() const { return ready; }
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
 
 private:
+    static juce::Rectangle<float> plotArea() { return { 46.0f, 34.0f, 400.0f, 180.0f }; }
+    juce::RangedAudioParameter& macro (bool tone) const;
     void timerCallback() override;
     void run() override;
     void saveFile();
@@ -34,7 +40,8 @@ private:
     double rate = 48000.0;
     std::unique_ptr<ImpulseResponse> working, result;   // working belongs to the thread while it runs
     std::atomic<bool> finished { false };
-    bool ready = false;
+    bool ready = false, dragging = false;
+    juce::Point<float> last;
 };
 
 } // namespace airverbs

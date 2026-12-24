@@ -15,6 +15,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void updateMeters();
+    AirKnob& getLevel() { return *level; }
+    AirKnob& getPan() { return *pan; }
 
 private:
     class EngineButton;

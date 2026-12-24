@@ -12,8 +12,8 @@ namespace palette
     const juce::Colour panelHi  { 0xff1b1e25 };
     const juce::Colour line     { 0xff2a2e37 };
     const juce::Colour text     { 0xffdfe4ec };
-    const juce::Colour textDim  { 0xff8a93a3 };
-    const juce::Colour textFaint{ 0xff535a67 };
+    const juce::Colour textDim  { 0xffa3acbb };
+    const juce::Colour textFaint{ 0xff727a89 };
     const juce::Colour accent   { 0xff9fe7ff };
     const juce::Colour warn     { 0xffff7a59 };
     const juce::Colour freeze   { 0xffbfe9ff };

@@ -256,7 +256,7 @@ void StarPanel::paint (juce::Graphics& g)
 
     // description
     const auto& info = EngineRegistry::get().info (engineIndex);
-    g.setFont (AirverbsLookAndFeel::font (11.0f * s));
+    g.setFont (AirverbsLookAndFeel::font (12.0f * s));
     g.setColour (palette::textDim);
     g.drawFittedText (info.description, juce::Rectangle<float> (14 * s, 42 * s, 302 * s, 16 * s).toNearestInt(), juce::Justification::centredLeft, 1, 0.85f);
     if (info.controls.empty())
@@ -270,7 +270,7 @@ void StarPanel::paint (juce::Graphics& g)
     g.fillRect (juce::Rectangle<float> (14 * s, 136 * s, 302 * s, 1.0f));
     drawSectionTitle (g, { 250 * s, 146 * s, 68 * s, 14 * s }, "MIX", colour);
 
-    g.setFont (AirverbsLookAndFeel::font (10.5f * s));
+    g.setFont (AirverbsLookAndFeel::font (11.0f * s));
     g.setColour (palette::textFaint);
     g.drawText ("CPU " + juce::String (cpu, 1) + "%", cpuArea(), juce::Justification::centredRight);
 

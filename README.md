@@ -60,6 +60,7 @@ Formats: **VST3, CLAP, AU** (macOS), **LV2** (Linux) and a **Standalone** app on
 
 ## Workflow features
 
+* **See and drag:** a moving ring on a knob shows what an LFO, the follower or the orbit does to it. Drag the graphs in the Modulation and Decay pop-ups to change speed, depth, decay and tone.
 * **MIDI learn:** right-click any knob or switch, then choose *MIDI Learn* and move a controller.
   Mapped controls show a dot. The MIDI button lists every mapping and can clear them. Mappings are
   saved with the session.
@@ -78,7 +79,7 @@ Formats: **VST3, CLAP, AU** (macOS), **LV2** (Linux) and a **Standalone** app on
 * **Undo / redo** of everything, including engine swaps and preset loads. Each knob drag, engine
   change or preset load is one labelled step. Use the buttons, the **history menu** (jump to any
   step), or Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z. Cmd/Ctrl+S saves.
-* Randomise the whole constellation or a single star. Shift-drag for fine control, double-click
+* Randomise the whole constellation or a single star. Shift-drag for fine control, click a value to type one, double-click
   to reset. The window is resizable (840–1800 px wide).
 
 ## The 3D GUI

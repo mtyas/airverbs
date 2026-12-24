@@ -92,11 +92,43 @@ void DecayPanel::saveFile()
     });
 }
 
+juce::RangedAudioParameter& DecayPanel::macro (bool tone) const { return *processor.apvts.getParameter (tone ? ids::tone : ids::decay); }
+
+void DecayPanel::mouseMove (const juce::MouseEvent& e)
+{
+    setMouseCursor (plotArea().contains (e.position) ? juce::MouseCursor::UpDownLeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+}
+
+void DecayPanel::mouseDown (const juce::MouseEvent& e)
+{
+    dragging = plotArea().contains (e.position) && ! e.mods.isPopupMenu();
+    last = e.position;
+    if (dragging) for (bool tone : { false, true }) macro (tone).beginChangeGesture();
+    repaint();
+}
+
+void DecayPanel::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! dragging) return;
+    const float speed = (e.mods.isShiftDown() ? 0.15f : 1.0f) / 300.0f;
+    macro (false).setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, macro (false).getValue() + speed * (e.position.x - last.x)));
+    macro (true).setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, macro (true).getValue() + speed * (last.y - e.position.y)));
+    last = e.position;
+    repaint();
+}
+
+void DecayPanel::mouseUp (const juce::MouseEvent&)
+{
+    if (dragging) for (bool tone : { false, true }) macro (tone).endChangeGesture();
+    dragging = false;
+    repaint();
+}
+
 void DecayPanel::paint (juce::Graphics& g)
 {
     g.fillAll (palette::panel);
-    drawSectionTitle (g, { 14.0f, 10.0f, 432.0f, 14.0f }, "DECAY", palette::accent);
-    const juce::Rectangle<float> plot (46.0f, 34.0f, 400.0f, 180.0f);
+    drawSectionTitle (g, { 14.0f, 10.0f, 80.0f, 14.0f }, "DECAY", palette::accent);
+    const auto plot = plotArea();
     g.setColour (juce::Colour (0xff07080a));
     g.fillRoundedRectangle (plot, 4.0f);
     g.setFont (AirverbsLookAndFeel::font (11.0f));
@@ -112,9 +144,13 @@ void DecayPanel::paint (juce::Graphics& g)
     {
         g.setFont (AirverbsLookAndFeel::font (14.0f));
         g.setColour (palette::textDim);
-        g.drawText ("Measuring...", plot, juce::Justification::centred);
-        return;
+        g.drawText ("Measuring...", plot.reduced (10.0f), juce::Justification::topRight);
     }
+    g.setFont (AirverbsLookAndFeel::font (12.0f));
+    g.setColour (dragging ? palette::accent : palette::textDim);
+    g.drawText (dragging ? "Decay " + macro (false).getCurrentValueAsText() + "    Tone " + macro (true).getCurrentValueAsText()
+                         : juce::String ("Drag the graph: sideways for Decay, up and down for Tone"), 100, 8, 346, 18, juce::Justification::centredRight);
+    if (result == nullptr || result->left.empty()) return;
     g.saveState();
     g.reduceClipRegion (plot.toNearestInt());
     for (size_t b = 0; b < ImpulseResponse::numBands; ++b)
@@ -126,7 +162,7 @@ void DecayPanel::paint (juce::Graphics& g)
                                          plot.getY() - plot.getHeight() * std::max (-90.0f, result->curve[b][(size_t) i]) / 72.0f);
             if (i == 0) line.startNewSubPath (pt); else line.lineTo (pt);
         }
-        g.setColour (bandColours[b]);
+        g.setColour (bandColours[b].withAlpha (ready ? 1.0f : 0.35f));  // the old curve stays until the new one is measured
         g.strokePath (line, juce::PathStrokeType (1.8f));
     }
     g.restoreState();
