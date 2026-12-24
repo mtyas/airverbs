@@ -81,7 +81,7 @@ private:
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { Undo, Redo, History, Dice, Left, Right, Save, Midi, Info, Folder, Star, Init, Compare };
+    enum class Icon { Undo, Redo, History, Dice, Left, Right, Save, Midi, Info, Folder, Star, Init, Compare, Wave, Decay };
     IconButton (Icon i, const juce::String& tip) : juce::Button (tip), icon (i) { setTooltip (tip); }
     void paintButton (juce::Graphics&, bool over, bool down) override;
     static void drawIcon (juce::Graphics&, Icon, juce::Rectangle<float>, juce::Colour);

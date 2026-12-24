@@ -40,6 +40,9 @@ AirverbsProcessor::AirverbsProcessor()
     feedback = raw (ids::feedback); freeze = raw (ids::freeze); duck = raw (ids::duck);
     width = raw (ids::width); lowCut = raw (ids::lowCut); highCut = raw (ids::highCut);
     orbitSync = raw (ids::orbitSync); duckSource = raw (ids::duckSource); pulsarSource = raw (ids::pulsarSource);
+    followTarget = raw (ids::followTarget); followDepth = raw (ids::followDepth); followRelease = raw (ids::followRelease); followSource = raw (ids::followSource);
+    for (int i = 0; i < (int) lfoRefs.size(); ++i)
+        lfoRefs[(size_t) i] = { raw (ids::lfo (i, "rate")), raw (ids::lfo (i, "sync")), raw (ids::lfo (i, "shape")), raw (ids::lfo (i, "target")), raw (ids::lfo (i, "depth")) };
     for (int s = 0; s < numSlots; ++s)
     {
         auto& r = slotRefs[(size_t) s];
@@ -100,6 +103,14 @@ void AirverbsProcessor::readParams (NetworkParams& p)
     p.orbitBeats = SyncRates::orbit[(size_t) juce::jlimit (0, (int) SyncRates::orbit.size() - 1, (int) orbitSync->load())];
     p.duckSource = (DuckSource) juce::jlimit (0, (int) DuckSource::count - 1, (int) duckSource->load());
     p.pulsarSidechain = pulsarSource->load() > 0.5f;
+    auto target = [] (float value) { return (ModTarget) juce::jlimit (0, (int) ModTarget::count - 1, (int) value); };
+    for (size_t i = 0; i < lfoRefs.size(); ++i)
+    {
+        const auto& r = lfoRefs[i];
+        p.lfos[i] = { r.rate->load(), lfoBeats[(size_t) juce::jlimit (0, (int) lfoBeats.size() - 1, (int) r.sync->load())], r.depth->load(),
+                      (LfoShape) juce::jlimit (0, (int) LfoShape::count - 1, (int) r.shape->load()), target (r.target->load()) };
+    }
+    p.follower = { target (followTarget->load()), followDepth->load(), followRelease->load(), followSource->load() > 0.5f };
     for (int s = 0; s < numSlots; ++s)
     {
         auto& r = slotRefs[(size_t) s];
@@ -112,6 +123,14 @@ void AirverbsProcessor::readParams (NetworkParams& p)
     }
 }
 
+NetworkParams AirverbsProcessor::getSettings()
+{
+    NetworkParams p;
+    p.bpm = hostBpm.load();
+    readParams (p);
+    return p;
+}
+
 void AirverbsProcessor::readTransport (NetworkParams& p)
 {
     p.playing = false;
@@ -121,6 +140,7 @@ void AirverbsProcessor::readTransport (NetworkParams& p)
             if (const auto bpm = pos->getBpm(); bpm && *bpm > 1.0) p.bpm = *bpm;
             if (const auto ppq = pos->getPpqPosition(); ppq && pos->getIsPlaying()) { p.ppq = *ppq; p.playing = true; }
         }
+    hostBpm.store (p.bpm);
 }
 
 void AirverbsProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
@@ -195,7 +215,15 @@ void AirverbsProcessor::setStateInformation (const void* data, int size)
     if (! root.hasType ("AIRVERBS_STATE")) return;
 
     auto state = root.getChildWithName (apvts.state.getType());
-    if (state.isValid()) apvts.replaceState (state);
+    if (state.isValid())
+    {
+        // Sessions from before a parameter existed get its default, not whatever was set before
+        for (auto* parameter : getParameters())
+            if (auto* p = dynamic_cast<juce::RangedAudioParameter*> (parameter))
+                if (! state.getChildWithProperty ("id", p->paramID).isValid())
+                    state.appendChild (juce::ValueTree ("PARAM", { { "id", p->paramID }, { "value", p->convertFrom0to1 (p->getDefaultValue()) } }), nullptr);
+        apvts.replaceState (state);
+    }
     midiLearn.fromValueTree (root.getChildWithName ("MIDI_MAP"));
     auto ui = root.getChildWithName ("UI");
     if (ui.isValid()) uiState.copyPropertiesAndChildrenFrom (ui, nullptr);

@@ -12,6 +12,10 @@ namespace airverbs::ids
         duck = "duck", width = "width", lowCut = "low_cut", highCut = "high_cut",
         orbitSync = "orbit_sync", duckSource = "duck_source", pulsarSource = "pulsar_source";
 
+    inline const juce::String followTarget = "follow_target", followDepth = "follow_depth", followRelease = "follow_release", followSource = "follow_source";
+    /** what: rate, sync, shape, target or depth */
+    inline juce::String lfo (int index, const char* what) { return "lfo" + juce::String (index + 1) + "_" + what; }
+
     inline juce::String slotPrefix (int slot) { return juce::String::charToString ((juce::juce_wchar) ('a' + slot)) + "_"; }
     inline juce::String engine (int s)    { return slotPrefix (s) + "engine"; }
     inline juce::String level (int s)     { return slotPrefix (s) + "level"; }

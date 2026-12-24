@@ -47,6 +47,14 @@ Formats: **VST3, CLAP, AU** (macOS), **LV2** (Linux) and a **Standalone** app on
 * **Ducking from the input, a sidechain or the beat.** Route a kick or a vocal to the plug-in's
   sidechain input to duck the reverb or to drive the Pulsar transient detector, or let it pump on
   every 1/8, 1/4 or 1/2 note.
+* **Modulation** (wave button): two LFOs (seven shapes, free or in tempo) and an envelope follower on the
+  input or sidechain. Each moves one control: mix, morph, the macros, regen, width, the cuts, the
+  listener, or a star's level or pan.
+* **Decay display** (curve button): how long the lows, mids and highs take to die away, measured from the
+  current settings. *Save impulse...* writes the reverb as a 24-bit WAV for convolution reverbs (up to
+  20 s, without orbit, modulation, ducking or freeze).
+
+  <img src="docs/modulation.png" width="380" alt="Modulation"> <img src="docs/decay.png" width="416" alt="Decay">
 * **Engine loudness is normalised.** Each engine gets a measured trim (see
   `tools/engine_trims.json`), so swapping algorithms doesn't jump in level.
 
@@ -64,6 +72,9 @@ Formats: **VST3, CLAP, AU** (macOS), **LV2** (Linux) and a **Standalone** app on
   * Linux `~/.config/Airverbs/Presets`
 
   Sub-folders become categories. ←/→ step through presets.
+* **Single stars:** the algorithm menu saves, loads, copies and pastes one star (algorithm, controls and
+  mix settings). Saved stars are `.airstar` files in the `Stars` folder beside the presets.
+* **CPU per star:** each panel shows the share of one processor core its algorithm needs.
 * **Undo / redo** of everything, including engine swaps and preset loads. Each knob drag, engine
   change or preset load is one labelled step. Use the buttons, the **history menu** (jump to any
   step), or Cmd/Ctrl+Z and Cmd/Ctrl+Shift+Z. Cmd/Ctrl+S saves.
@@ -125,6 +136,8 @@ source/airwindows/engines/aw_*.cpp     generated: each engine wrapped in its own
 source/airwindows/EngineInfo.inc       generated: params, roles, display labels, trims, descriptions
 source/dsp/EngineSlot.*                one star: lock-free hot-swap + crossfade, pre-delay, width/pan/level
 source/dsp/Constellation.*             topologies, vector/orbit, regen/freeze loop, output stage
+source/dsp/Modulation.h                 LFO shapes and modulation targets
+source/dsp/ImpulseResponse.*            offline render for the decay display and impulse export
 source/state/                          parameters, MIDI learn, snapshot undo history
 source/presets/                        preset manager + factory presets
 source/gui/                            look & feel, filmstrip knobs, star panels, OpenGL view, browser

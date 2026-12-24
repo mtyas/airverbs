@@ -1,4 +1,5 @@
 #include "Constellation.h"
+#include <chrono>
 
 namespace airverbs
 {
@@ -46,6 +47,8 @@ void Constellation::prepare (double sr, int /*maxBlock*/)
     for (auto& m : muteSmooth) m.reset (sr, 15.0, 1.0);
     fbRingL.fill (0.0); fbRingR.fill (0.0); fbWrite = 0;
     peakL = peakR = 0.0;
+    lfoPosition.fill (0.0);
+    followEnv = 0.0;
 }
 
 bool Constellation::serviceLoaders()
@@ -101,6 +104,60 @@ void Constellation::updateOrbit (const NetworkParams& p, int n)
     curY = clamp01 (p.vecY + p.orbitDepth * 0.5 * oy);
 }
 
+void Constellation::modulate (NetworkParams& p, const double* inL, const double* inR, int n, const float* sidechain)
+{
+    auto apply = [&p] (ModTarget target, double v)
+    {
+        switch (target)
+        {
+            case ModTarget::Mix:       p.mix = clamp01 (p.mix + v); break;
+            case ModTarget::Morph:     p.morph = clamp01 (p.morph + v); break;
+            case ModTarget::Size:      p.macros.size = std::clamp (p.macros.size + v, -1.0, 1.0); break;
+            case ModTarget::Decay:     p.macros.decay = std::clamp (p.macros.decay + v, -1.0, 1.0); break;
+            case ModTarget::Tone:      p.macros.tone = std::clamp (p.macros.tone + v, -1.0, 1.0); break;
+            case ModTarget::Regen:     p.feedback = clamp01 (p.feedback + v); break;
+            case ModTarget::Width:     p.width = std::clamp (p.width + v, 0.0, 2.0); break;
+            case ModTarget::LowCut:    p.lowCut = std::clamp (p.lowCut * std::pow (2.0, v * 4.0), 20.0, 1200.0); break;
+            case ModTarget::HighCut:   p.highCut = std::clamp (p.highCut * std::pow (2.0, v * 4.0), 1000.0, 20000.0); break;
+            case ModTarget::ListenerX: p.vecX = clamp01 (p.vecX + 0.5 * v); break;
+            case ModTarget::ListenerY: p.vecY = clamp01 (p.vecY + 0.5 * v); break;
+            case ModTarget::LevelA: case ModTarget::LevelB: case ModTarget::LevelC: case ModTarget::LevelD:
+            {
+                auto& level = p.slots[(size_t) ((int) target - (int) ModTarget::LevelA)].levelDb;
+                level = std::clamp (level + 24.0 * v, -48.0, 6.0);
+                break;
+            }
+            case ModTarget::PanA: case ModTarget::PanB: case ModTarget::PanC: case ModTarget::PanD:
+            {
+                auto& pan = p.slots[(size_t) ((int) target - (int) ModTarget::PanA)].pan;
+                pan = std::clamp (pan + v, -1.0, 1.0);
+                break;
+            }
+            default: break;
+        }
+    };
+
+    for (size_t i = 0; i < p.lfos.size(); ++i)
+    {
+        const auto& lfo = p.lfos[i];
+        if (lfo.beats > 0.0) lfoPosition[i] = beat / lfo.beats;
+        else lfoPosition[i] = std::fmod (lfoPosition[i] + lfo.rate * n / sampleRate, 1048576.0);
+        const double v = lfoValue (lfo.shape, lfoPosition[i]);
+        telemetry.modulator[i].store ((float) v);
+        apply (lfo.target, v * lfo.depth);
+    }
+
+    // A quick attack and an adjustable release, on the peak of each short block
+    double peak = 0.0;
+    if (p.follower.sidechain && sidechain != nullptr) for (int i = 0; i < n; ++i) peak = std::max (peak, (double) std::abs (sidechain[i]));
+    else for (int i = 0; i < n; ++i) peak = std::max (peak, 0.5 * std::abs (inL[i] + inR[i]));
+    const double ms = peak > followEnv ? 5.0 : std::max (1.0, p.follower.releaseMs);
+    followEnv = peak + (followEnv - peak) * std::exp (-1000.0 * n / (ms * sampleRate));
+    const double follow = clamp01 (followEnv * 4.0);    // full from -12 dBFS, like the ducker
+    telemetry.modulator[2].store ((float) follow);
+    apply (p.follower.target, follow * p.follower.depth);
+}
+
 void Constellation::process (float* const* ch, int numCh, int numSamples, const NetworkParams& p, const float* sidechain)
 {
     if (numCh <= 0) return;
@@ -113,7 +170,10 @@ void Constellation::process (float* const* ch, int numCh, int numSamples, const 
     {
         const int n = std::min (chunk, numSamples - start);
         for (int i = 0; i < n; ++i) { inL[(size_t) i] = L[start + i]; inR[(size_t) i] = R[start + i]; }
-        processChunk (inL.data(), inR.data(), outL.data(), outR.data(), n, p, sidechain != nullptr ? sidechain + start : nullptr);
+        const float* key = sidechain != nullptr ? sidechain + start : nullptr;
+        NetworkParams now = p;
+        modulate (now, inL.data(), inR.data(), n, key);
+        processChunk (inL.data(), inR.data(), outL.data(), outR.data(), n, now, key);
         beat += n / sampleRate * p.bpm / 60.0;
         if (numCh > 1)
             for (int i = 0; i < n; ++i) { L[start + i] = (float) outL[(size_t) i]; R[start + i] = (float) outR[(size_t) i]; }
@@ -178,8 +238,13 @@ void Constellation::processChunk (const double* inL, const double* inR, double* 
 
     auto runSlot = [&] (int k)
     {
+        const auto begin = std::chrono::steady_clock::now();
         slots[(size_t) k].process (slotInL[(size_t) k].data(), slotInR[(size_t) k].data(),
                                    slotOutL[(size_t) k].data(), slotOutR[(size_t) k].data(), n, p.slots[(size_t) k], p.macros);
+        const double share = std::chrono::duration<double> (std::chrono::steady_clock::now() - begin).count() * sampleRate / n;
+        auto& cpu = cpuState[(size_t) k];
+        cpu += (share - cpu) * std::min (1.0, 2.0 * n / sampleRate);
+        telemetry.cpu[(size_t) k].store ((float) cpu);
     };
     // In series topologies a muted star becomes a bypass: its input continues downstream.
     auto forward = [&] (int k, int dest, double addDry, const double* srcL, const double* srcR)

@@ -1,6 +1,10 @@
 // Processor-level checks: every factory preset renders cleanly, state survives a save/load
 // round trip, MIDI learn maps a CC, and undo/redo restores parameters.
 #include "../source/PluginProcessor.h"
+#include "../source/presets/StarPreset.h"
+#include "../source/gui/DecayPanel.h"
+#include "../source/gui/ModulationPanel.h"
+#include <juce_audio_formats/juce_audio_formats.h>
 
 using namespace airverbs;
 
@@ -129,6 +133,161 @@ static void testSyncAndSidechain()
     p.setPlayHead (nullptr);
 }
 
+/** The LFOs, the follower, single stars and the impulse response */
+static void testModulationStarsAndImpulse()
+{
+    std::cout << "Modulation, stars and impulse:" << std::endl;
+    CHECK (std::abs (lfoValue (LfoShape::Sine, 0.25) - 1.0) < 1e-9 && std::abs (lfoValue (LfoShape::Triangle, 0.75) + 1.0) < 1e-9, "LFO shape");
+    CHECK (lfoValue (LfoShape::Steps, 7.1) == lfoValue (LfoShape::Steps, 7.9) && lfoValue (LfoShape::Steps, 7.5) != lfoValue (LfoShape::Steps, 8.5), "Steps");
+    for (double x = 0; x < 40; x += 0.01)
+        for (int s = 0; s < (int) LfoShape::count; ++s) CHECK (std::abs (lfoValue ((LfoShape) s, x)) <= 1.0, "LFO out of range");
+    for (double x = 0; x < 40; x += 0.01) CHECK (std::abs (lfoValue (LfoShape::Drift, x + 0.001) - lfoValue (LfoShape::Drift, x)) < 0.01, "Drift jumps");
+
+    std::unique_ptr<AirverbsProcessor> proc (dynamic_cast<AirverbsProcessor*> (createPluginFilter()));
+    auto& p = *proc;
+    constexpr double sr = 48000.0;
+    constexpr int block = 480;
+    p.setPlayConfigDetails (2, 2, sr, block);
+    p.prepareToPlay (sr, block);
+    TestPlayHead head;
+    p.setPlayHead (&head);
+    auto set = [&p] (const juce::String& id, float plain) { auto* q = p.apvts.getParameter (id); q->setValueNotifyingHost (q->convertTo0to1 (plain)); };
+    auto value = [&p] (const juce::String& id) { return p.apvts.getRawParameterValue (id)->load(); };
+    juce::MidiBuffer midi;
+    juce::Random rnd (5);
+    // Plays 10 ms and returns its level
+    auto play = [&] (double seconds, float level)
+    {
+        juce::AudioBuffer<float> buf (2, block);
+        head.ppq = seconds * head.bpm / 60.0;
+        for (int ch = 0; ch < 2; ++ch) for (int i = 0; i < block; ++i) buf.setSample (ch, i, (rnd.nextFloat() - 0.5f) * level);
+        p.processBlock (buf, midi);
+        return buf.getRMSLevel (0, 0, block);
+    };
+
+    // A square LFO of one bar opens and closes the mix (120 bpm: 2 s per bar)
+    set (ids::mix, 0.5f);
+    set (ids::lfo (0, "target"), (float) (int) ModTarget::ListenerX); set (ids::lfo (0, "shape"), (float) (int) LfoShape::Square);
+    set (ids::lfo (0, "sync"), 5.0f); set (ids::lfo (0, "depth"), 1.0f);
+    pump (60);
+    play (0.5, 0.1f);
+    CHECK (p.network.telemetry.posX.load() > 0.99f, "LFO does not move the listener right");
+    play (1.5, 0.1f);
+    CHECK (p.network.telemetry.posX.load() < 0.01f, "LFO does not move the listener left");
+    CHECK (std::abs (value (ids::vecX) - 0.5f) < 1e-6f, "LFO changed the parameter itself");
+    // Every target can be moved to both ends without trouble
+    for (int t = 0; t < (int) ModTarget::count; ++t)
+        for (float depth : { -1.0f, 1.0f })
+        {
+            set (ids::lfo (0, "target"), (float) t); set (ids::lfo (0, "depth"), depth);
+            float loudest = 0.0f;
+            for (int b = 0; b < 20; ++b) loudest = std::max (loudest, play (b * 0.1, 0.2f));
+            CHECK (std::isfinite (loudest) && loudest < 2.0f, "target " << modTargetName (t) << " level " << loudest);
+        }
+    set (ids::lfo (0, "target"), 0.0f);
+
+    // The follower rises with the input and falls at its release
+    set (ids::followTarget, (float) (int) ModTarget::Regen); set (ids::followDepth, 0.0f); set (ids::followRelease, 100.0f);
+    for (int b = 0; b < 10; ++b) play (0, 1.0f);
+    CHECK (p.network.telemetry.modulator[2].load() > 0.9f, "follower does not rise");
+    for (int b = 0; b < 50; ++b) play (0, 0.0f);
+    CHECK (p.network.telemetry.modulator[2].load() < 0.05f, "follower does not fall");
+    for (auto& cpu : p.network.telemetry.cpu) CHECK (cpu.load() > 0.0f && cpu.load() < 1.0f, "CPU reading " << cpu.load());
+
+    // A star carried from B to C, and undone
+    const auto& reg = EngineRegistry::get();
+    p.setSlotEngine (1, reg.indexOf ("Galactic3"));
+    set (ids::control (1, 2), 0.77f); set (ids::pan (1), -0.4f); set (ids::predelaySync (1), 4.0f);
+    p.history.commitNow();
+    const auto star = StarPreset::capture (p, 1);
+    const float oldEngine = value (ids::engine (2)), oldPan = value (ids::pan (2));
+    CHECK (StarPreset::apply (p, 2, star, "test"), "star refused");
+    CHECK ((int) value (ids::engine (2)) == reg.indexOf ("Galactic3") && std::abs (value (ids::control (2, 2)) - 0.77f) < 1e-4f
+           && std::abs (value (ids::pan (2)) + 0.4f) < 1e-4f && (int) value (ids::predelaySync (2)) == 4, "star not carried over");
+    p.history.undo();
+    CHECK (value (ids::engine (2)) == oldEngine && std::abs (value (ids::pan (2)) - oldPan) < 1e-4f, "loading a star is not one undo step");
+    CHECK (! StarPreset::apply (p, 2, "<AirverbsStar engine=\"nothing\"/>", "x") && ! StarPreset::apply (p, 2, "hello", "x"), "nonsense accepted as a star");
+    CHECK (StarPreset::save (p, 1, "Airverbs Test Star") && StarPreset::list().size() == 1, "star not saved");
+    CHECK (StarPreset::list().getFirst().loadFileAsString() == star, "saved star differs");
+    StarPreset::list().getFirst().deleteFile();
+
+    // An older session, without the new parameters, gets their defaults
+    juce::MemoryBlock state;
+    p.getStateInformation (state);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+    auto* params = xml->getChildByName ("AIRVERBS");
+    CHECK (params != nullptr, "state layout");
+    if (params != nullptr)
+    {
+        for (auto* e = params->getFirstChildElement(); e != nullptr;)
+        {
+            auto* next = e->getNextElement();
+            if (e->getStringAttribute ("id").startsWith ("follow_")) params->removeChildElement (e, true);
+            e = next;
+        }
+        juce::AudioProcessor::copyXmlToBinary (*xml, state);
+        p.setStateInformation (state.getData(), (int) state.getSize());
+        CHECK ((int) value (ids::followTarget) == 0 && std::abs (value (ids::followRelease) - 300.0f) < 0.5f, "old session kept the follower's settings");
+    }
+
+    // The impulse: a longer decay setting lasts longer, and the file holds what was rendered
+    p.presets.loadInit();
+    auto never = [] { return false; };
+    ImpulseResponse shorter, longer;
+    set (ids::decay, -0.6f);
+    CHECK (ImpulseResponse::render (p.getSettings(), sr, 20.0, never, shorter), "render stopped");
+    set (ids::decay, 0.6f);
+    CHECK (ImpulseResponse::render (p.getSettings(), sr, 20.0, never, longer), "render stopped");
+    std::cout << "  RT60 " << shorter.rt60[1] << " s and " << longer.rt60[1] << " s, " << shorter.seconds() << " s and " << longer.seconds() << " s long" << std::endl;
+    CHECK (shorter.rt60[1] > 0.1 && longer.rt60[1] > 1.3 * shorter.rt60[1], "decay time does not follow Decay");
+    for (auto& curve : longer.curve) for (size_t i = 1; i < curve.size(); ++i) CHECK (curve[i] <= curve[i - 1] + 1e-3f, "decay curve rises");
+    CHECK (longer.left.back() == 0.0f && longer.right.back() == 0.0f, "a long tail is cut off");
+    int asked = 0;
+    ImpulseResponse stopped;
+    CHECK (! ImpulseResponse::render (p.getSettings(), sr, 20.0, [&asked] { return ++asked > 3; }, stopped) && asked == 4, "render does not stop when asked");
+    const auto file = juce::File::createTempFile (".wav");
+    CHECK (writeImpulse (longer, file), "impulse not written");
+    std::unique_ptr<juce::AudioFormatReader> reader (juce::WavAudioFormat().createReaderFor (file.createInputStream().release(), true));
+    CHECK (reader != nullptr && reader->lengthInSamples == (juce::int64) longer.left.size() && reader->numChannels == 2 && reader->bitsPerSample == 24, "impulse file");
+    if (reader != nullptr)
+    {
+        juce::AudioBuffer<float> buf (2, 48000);
+        reader->read (&buf, 0, 48000, 0, true, true);
+        float worst = 0.0f;
+        for (int i = 0; i < 48000; ++i) worst = std::max (worst, std::abs (buf.getSample (1, i) - longer.right[(size_t) i]));
+        CHECK (worst < 1.0e-6f, "impulse file differs by " << worst);
+    }
+    reader.reset();
+    file.deleteFile();
+
+    // The pop-ups
+    set (ids::lfo (0, "target"), 3.0f); set (ids::lfo (0, "depth"), 0.5f);
+    AirverbsLookAndFeel lnf;
+    juce::LookAndFeel::setDefaultLookAndFeel (&lnf);
+    auto picture = [] (juce::Component& c, const char* name)
+    {
+        const auto image = c.createComponentSnapshot (c.getLocalBounds(), true, 2.0f);
+        if (const auto folder = juce::SystemStats::getEnvironmentVariable ("AIRVERBS_SHOTS", {}); folder.isNotEmpty())
+        {
+            juce::FileOutputStream out (juce::File (folder).getChildFile (name));
+            out.setPosition (0); out.truncate();
+            juce::PNGImageFormat().writeImageToStream (image, out);
+        }
+    };
+    {
+        ModulationPanel modulation (p);
+        picture (modulation, "modulation.png");
+        DecayPanel decay (p);
+        for (int i = 0; i < 100 && ! decay.isReady(); ++i) juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+        CHECK (decay.isReady(), "decay display never finished");
+        picture (decay, "decay.png");
+        set (ids::decay, 0.0f);
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (400); // closed while it measures again
+    }
+    juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+    p.setPlayHead (nullptr);
+}
+
 int main()
 {
     juce::ScopedJuceInitialiser_GUI init;
@@ -214,6 +373,7 @@ int main()
     PresetManager::getUserDirectory().getChildFile ("Test").deleteRecursively();
 
     testSyncAndSidechain();
+    testModulationStarsAndImpulse();
 
     proc2.reset();
     proc.reset();

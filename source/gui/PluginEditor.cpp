@@ -1,5 +1,7 @@
 #include "PluginEditor.h"
 #include "../PluginProcessor.h"
+#include "ModulationPanel.h"
+#include "DecayPanel.h"
 
 namespace airverbs
 {
@@ -61,8 +63,10 @@ AirverbsEditor::AirverbsEditor (AirverbsProcessor& p) : AudioProcessorEditor (p)
     historyButton.onClick = [this] { showHistoryMenu(); };
     dice.onClick = [this] { processor.randomise (-1); };
     midi.onClick = [this] { showMidiMenu(); };
+    modulation.onClick = [this] { showPopup (std::make_unique<ModulationPanel> (processor), modulation); };
+    decayView.onClick = [this] { showPopup (std::make_unique<DecayPanel> (processor), decayView); };
     info.onClick = [this] { showAbout(); };
-    for (auto* b : { &prevPreset, &nextPreset, &savePreset, &undo, &redo, &historyButton, &dice, &midi, &info })
+    for (auto* b : { &prevPreset, &nextPreset, &savePreset, &undo, &redo, &historyButton, &dice, &midi, &modulation, &decayView, &info })
         addAndMakeVisible (*b);
 
     // ---- topology
@@ -182,6 +186,7 @@ AirverbsEditor::~AirverbsEditor()
     processor.history.onChange = nullptr;
     processor.presets.onChange = nullptr;
     processor.midiLearn.onMappingsChanged = nullptr;
+    if (popup != nullptr) { popup->setLookAndFeel (nullptr); popup->exitModalState (0); popup.deleteAndZero(); }
     browser.reset();
     view.reset();
     juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
@@ -226,6 +231,8 @@ void AirverbsEditor::resized()
     historyButton.setBounds (L (914, 14, 28, 28));
     dice.setBounds (L (968, 14, 28, 28));
     midi.setBounds (L (1000, 14, 28, 28));
+    modulation.setBounds (L (1054, 14, 28, 28));
+    decayView.setBounds (L (1086, 14, 28, 28));
     info.setBounds (L (1156, 14, 28, 28));
 
     // topology
@@ -376,6 +383,9 @@ void AirverbsEditor::timerCallback()
         meterL = l; meterR = r;
         repaint (L (1140, 656, 40, 80));
     }
+    bool moving = false;
+    for (auto& id : { ids::lfo (0, "target"), ids::lfo (1, "target"), ids::followTarget }) moving |= processor.apvts.getRawParameterValue (id)->load() > 0.5f;
+    modulation.setToggleState (moving, juce::dontSendNotification);
     const bool dirty = processor.presets.isDirty();
     if (dirty != presetName->dirty) { presetName->dirty = dirty; presetName->repaint(); }
     if (processor.midiLearn.isLearning()) repaint (L (250, 18, 145, 20));
@@ -468,6 +478,14 @@ void AirverbsEditor::showMidiMenu()
         if (r == 2) processor.midiLearn.cancelLearning();
         repaint();
     });
+}
+
+void AirverbsEditor::showPopup (std::unique_ptr<juce::Component> content, juce::Component& button)
+{
+    // In its own window: a child component would be drawn underneath the native OpenGL surface
+    auto& box = juce::CallOutBox::launchAsynchronously (std::move (content), button.getScreenBounds(), nullptr);
+    box.setLookAndFeel (&lnf);
+    popup = &box;
 }
 
 void AirverbsEditor::showAbout()

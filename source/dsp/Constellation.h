@@ -1,6 +1,7 @@
 #pragma once
 
 #include "EngineSlot.h"
+#include "Modulation.h"
 #include <array>
 #include <atomic>
 #include <mutex>
@@ -86,6 +87,8 @@ struct NetworkParams
     double mix = 0.35;
     double outputDb = 0.0;
     double inputDb = 0.0;
+    std::array<LfoParams, 2> lfos;
+    FollowerParams follower;
 };
 
 /** Live state the GUI reads (atomics, written once per chunk). */
@@ -96,6 +99,8 @@ struct NetworkTelemetry
     std::array<std::atomic<float>, 4> energy {};
     std::atomic<float> inputLevel { 0.0f }, wetLevel { 0.0f }, transient { 0.0f }, loopGain { 0.0f };
     std::atomic<float> outPeakL { 0.0f }, outPeakR { 0.0f };
+    std::array<std::atomic<float>, 3> modulator {};     // LFO 1, LFO 2 (-1..1), follower (0..1)
+    std::array<std::atomic<float>, 4> cpu {};           // share of real time each star needs
 };
 
 /**
@@ -118,6 +123,8 @@ public:
 
 private:
     void processChunk (const double* inL, const double* inR, double* outL, double* outR, int n, const NetworkParams& p, const float* sidechain);
+    /** Moves the control values by the two LFOs and the envelope follower */
+    void modulate (NetworkParams& p, const double* inL, const double* inR, int n, const float* sidechain);
     void updateOrbit (const NetworkParams& p, int n);
     void computeWeights (double x, double y, std::array<double, 4>& w) const;
 
@@ -161,6 +168,10 @@ private:
 
     double beat = 0.0; // position in quarter notes: the host's while it plays, else running on
     dsp::Smoother pumpSmooth;
+
+    std::array<double, 2> lfoPosition {};
+    double followEnv = 0.0;
+    std::array<double, 4> cpuState {};
 
     double peakL = 0.0, peakR = 0.0;
 };

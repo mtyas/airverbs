@@ -54,6 +54,8 @@ public:
     juce::ValueTree uiState { "UI" }; // editor size, camera etc.
 
     void syncEngineRequests();
+    /** The current settings, for rendering an impulse response. Any thread. */
+    NetworkParams getSettings();
 
 private:
     class LoaderThread;
@@ -72,7 +74,10 @@ private:
     std::array<SlotRefs, numSlots> slotRefs;
     std::atomic<float> *mix, *output, *input, *topology, *morph, *vecX, *vecY, *orbitRate, *orbitDepth, *orbitShape,
                        *size, *decay, *tone, *feedback, *freeze, *duck, *width, *lowCut, *highCut,
-                       *orbitSync, *duckSource, *pulsarSource;
+                       *orbitSync, *duckSource, *pulsarSource, *followTarget, *followDepth, *followRelease, *followSource;
+    struct LfoRefs { std::atomic<float> *rate, *sync, *shape, *target, *depth; };
+    std::array<LfoRefs, 2> lfoRefs;
+    std::atomic<double> hostBpm { 120.0 };
     std::vector<float> sidechain;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AirverbsProcessor)
