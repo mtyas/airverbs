@@ -15,7 +15,7 @@ namespace palette
     const juce::Colour textDim  { 0xffa3acbb };
     const juce::Colour textFaint{ 0xff727a89 };
     const juce::Colour accent   { 0xff9fe7ff };
-    const juce::Colour warn     { 0xffff7a59 };
+    const juce::Colour warn     { 0xffe1856f };
     const juce::Colour freeze   { 0xffbfe9ff };
 
     juce::Colour star (int slot);

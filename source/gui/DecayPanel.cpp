@@ -5,7 +5,7 @@
 namespace airverbs
 {
 
-static const juce::Colour bandColours[] = { juce::Colour (0xffffc46b), juce::Colour (0xff9fe7ff), juce::Colour (0xffc9b6ff) };
+static const juce::Colour bandColours[] = { juce::Colour (0xffe1b675), juce::Colour (0xff9fe7ff), juce::Colour (0xffc9b6ff) };
 
 bool writeImpulse (const ImpulseResponse& ir, const juce::File& file)
 {

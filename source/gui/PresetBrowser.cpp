@@ -64,7 +64,7 @@ public:
         auto starArea = r.removeFromLeft ((float) h).reduced ((float) h * 0.25f);
         juce::Path star;
         star.addStar (starArea.getCentre(), 5, starArea.getWidth() * 0.22f, starArea.getWidth() * 0.5f);
-        if (owner.presets.isFavourite (p)) { g.setColour (juce::Colour (0xffffd166)); g.fillPath (star); }
+        if (owner.presets.isFavourite (p)) { g.setColour (juce::Colour (0xffe1c073)); g.fillPath (star); }
         else { g.setColour (palette::textFaint); g.strokePath (star, juce::PathStrokeType (1.0f)); }
 
         g.setFont (AirverbsLookAndFeel::font ((float) h * 0.5f, current));

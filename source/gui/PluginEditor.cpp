@@ -139,7 +139,7 @@ AirverbsEditor::AirverbsEditor (AirverbsProcessor& p) : AudioProcessorEditor (p)
     size  = std::make_unique<AirKnob> (processor, ids::size, spaceCol, true);
     decay = std::make_unique<AirKnob> (processor, ids::decay, spaceCol, true);
     tone  = std::make_unique<AirKnob> (processor, ids::tone, spaceCol, true);
-    regen = std::make_unique<AirKnob> (processor, ids::feedback, juce::Colour (0xffffc46b));
+    regen = std::make_unique<AirKnob> (processor, ids::feedback, juce::Colour (0xffe1b675));
     size->setDescription ("Macro: pushes every star's size-type controls (Bigness, RmSize, Delay...) up or down together.");
     decay->setDescription ("Macro: pushes every star's decay-type controls (Regen, Sustain, RT60...) up or down together.");
     tone->setDescription ("Macro: brightens or darkens every star's tone controls (Filter, Darkness, Damping...) together.");
@@ -318,7 +318,7 @@ void AirverbsEditor::paintOverChildren (juce::Graphics& g)
         const float lvl = ch == 0 ? meterL : meterR;
         const float norm = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (lvl, -60.0f) + 60.0f) / 60.0f);
         auto fill = bar.withTrimmedTop (bar.getHeight() * (1.0f - norm));
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffff5f5f), bar.getX(), bar.getY(), palette::accent, bar.getX(), bar.getBottom(), false));
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffe17171), bar.getX(), bar.getY(), palette::accent, bar.getX(), bar.getBottom(), false));
         g.fillRoundedRectangle (fill, 2.0f);
     }
     if (processor.midiLearn.isLearning())

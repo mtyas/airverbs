@@ -35,6 +35,7 @@ void EngineSlot::prepare (double sr, int maxChunk)
     panSmooth.reset (sr, 20.0, 0.0);
     widthSmooth.reset (sr, 20.0, 1.0);
     energyState = 0.0;
+    quietSeconds = 0.0;
 }
 
 bool EngineSlot::service()
@@ -104,6 +105,20 @@ void EngineSlot::process (const double* inL, const double* inR, double* outL, do
         }
     }
 
+    // A tail that ended ten seconds ago (longer than any gap inside one): rest until sound comes in
+    double loudest = 0.0;
+    for (int i = 0; i < n; ++i) loudest = std::max (loudest, std::max (std::abs (inL[i]), std::abs (inR[i])));
+    if (loudest > 1.0e-8 || fading != nullptr)
+        quietSeconds = 0.0;
+    if (quietSeconds > 10.0)
+    {
+        std::fill_n (outL, n, 0.0);
+        std::fill_n (outR, n, 0.0);
+        energyState *= 0.97;
+        energy.store ((float) energyState);
+        return;
+    }
+
     // Pre-delay
     const double targetDelay = p.predelayMs * 0.001 * sampleRate;
     for (int i = 0; i < n; ++i)
@@ -159,6 +174,9 @@ void EngineSlot::process (const double* inL, const double* inR, double* outL, do
     // Width, balance, level
     const double targetGain = dsp::dbToGain (p.levelDb); // mute is handled by the network
     double e = 0.0;
+    loudest = 0.0;
+    for (int i = 0; i < n; ++i) loudest = std::max (loudest, std::max (std::abs (outL[i]), std::abs (outR[i])));
+    quietSeconds = loudest > 1.0e-7 ? 0.0 : quietSeconds + n / sampleRate;
     for (int i = 0; i < n; ++i)
     {
         const double g = gainSmooth.next (targetGain);
