@@ -83,6 +83,7 @@ private:
     std::vector<double> tmpL, tmpR, preL, preR;
     std::atomic<float> energy { 0.0f };
     double energyState = 0.0;
+    double quietSeconds = 0.0; // nothing in, nothing out
 };
 
 } // namespace airverbs

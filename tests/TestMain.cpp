@@ -184,6 +184,24 @@ static int networkTests()
         }
     }
 
+    std::printf ("stars rest once their tail has ended, and wake with the next sound:\n");
+    {
+        p.topology = Topology::Nebula; p.morph = 0.3; p.feedback = 0.0;
+        for (int round = 0; round < 3; ++round)
+        {
+            auto same = noise; // the same sound every time
+            const auto st = run (*net, p, 1.0, true, same, sr);
+            const auto end = (run (*net, p, 30.0, false, noise, sr), run (*net, p, 5.0, false, noise, sr));
+            std::printf ("  played %.1f dB, 30 s later peak %.0f dB\n", 20 * std::log10 (st.rms + 1e-12), 20 * std::log10 (end.peak + 1e-12));
+            static double first = 0.0;
+            if (round == 0) first = st.rms;
+            CHECK (std::abs (20 * std::log10 (st.rms / first)) < 2.0, "sounds different after a rest");
+        }
+        const auto t0 = std::chrono::high_resolution_clock::now();
+        run (*net, p, 10.0, false, noise, sr);
+        std::printf ("  at rest: %.2f%% of one core\n", std::chrono::duration<double> (std::chrono::high_resolution_clock::now() - t0).count() * 10.0);
+    }
+
     std::printf ("regen at 100%% for 30 s:\n");
     p.topology = Topology::Nebula; p.morph = 0.6; p.feedback = 1.0;
     {

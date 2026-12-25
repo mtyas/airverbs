@@ -34,5 +34,8 @@ namespace airverbs
     constexpr int numSlots = 4;
     extern const int defaultEngines[numSlots];
 
-    juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
+    /** Reads back what `toText` writes, so that typing "50%", "1.2 kHz" or "L20" does what it says */
+std::function<float (const juce::String&)> readBack (std::function<juce::String (float, int)> toText, juce::NormalisableRange<float> range);
+
+juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 }

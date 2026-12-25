@@ -23,7 +23,7 @@ juce::Image getChassis();
 
 /**
     Rotary control drawn from the 3D-rendered filmstrip, with a glowing value arc.
-    Right-click: MIDI learn / forget, reset. Double-click: reset. Shift-drag: fine.
+    Right-click: MIDI learn / forget, reset. Double-click: reset. Shift-drag: fine. Click the value: type one.
 */
 class AirKnob : public juce::Slider,
                 private juce::Timer
@@ -40,7 +40,13 @@ public:
 
     void paint (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
+    void typeValue();
+    /** Where a modulator has moved this to, 0..1. Below 0: nothing moves it */
+    void setModulated (float position);
     void mouseEnter (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
     void valueChanged() override;
@@ -50,6 +56,8 @@ private:
     void showContextMenu();
     void updateTooltip();
     juce::String valueText() const;
+    float textHeight() const { return juce::jmax (9.0f, juce::jmin ((float) getWidth() * 0.2f, (float) getHeight() * 0.16f)); }
+    bool overValue (juce::Point<int> p) const { return (float) p.y >= (float) getHeight() - textHeight() - 1.0f; }
 
     AirverbsProcessor& processor;
     juce::String paramID, label, description;
@@ -58,7 +66,9 @@ private:
     std::function<juce::String (float)> formatter;
     juce::RangedAudioParameter* param = nullptr;
     std::unique_ptr<juce::SliderParameterAttachment> attachment;
-    bool hovering = false;
+    bool hovering = false, typing = false;
+    float modulated = -1.0f;
+    std::unique_ptr<juce::TextEditor> editor;
     float learnPulse = 0.0f;
 };
 

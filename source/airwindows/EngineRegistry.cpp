@@ -1,5 +1,6 @@
 #include "EngineRegistry.h"
 #include "audioeffectx.h"
+#include <map>
 
 #define AIRVERBS_ENGINE(n) AudioEffectX* aw_create_##n();
 #include "engines/EngineList.inc"
@@ -34,6 +35,20 @@ namespace
         const char* name; float def; ParamRole role; bool hasRange; float lo, hi;
         std::vector<std::string> labels;
     };
+
+    /** Airwindows names have at most eight letters: written out in full for the window. */
+    std::string fullName (const std::string& name)
+    {
+        static const std::map<std::string, std::string> names {
+            { "Predlay", "Pre-delay" }, { "Predelay", "Pre-delay" }, { "Positin", "Position" }, { "EarlyRF", "Early refl." },
+            { "InputPad", "Input pad" }, { "Distnce", "Distance" }, { "RmSize", "Room size" }, { "Feedbck", "Feedback" },
+            { "DownRez", "Down-rez" }, { "DeRez", "Derez" }, { "UnSolid", "Unsolid" }, { "UnReflc", "Unreflective" },
+            { "SolidWl", "Solid walls" }, { "ReflcWl", "Refl. walls" }, { "SmpRate", "Sample rate" }, { "Livenes", "Liveness" },
+            { "Brightns", "Brightness" }, { "Nonlin", "Non-linear" }, { "Inv/Wet", "Inverse/wet" }, { "Zarathu", "Zarathustra" },
+        };
+        const auto it = names.find (name);
+        return it != names.end() ? it->second : name;
+    }
 }
 
 EngineRegistry::EngineRegistry()
@@ -56,7 +71,7 @@ EngineRegistry::EngineRegistry()
             auto& r = raw[(size_t) i];                                                 \
             if (r.role == ParamRole::Wet && e.wetParamIndex < 0) { e.wetParamIndex = i; continue; } \
             EngineParamInfo p;                                                         \
-            p.name = r.name; p.defaultValue = r.def; p.role = r.role;                  \
+            p.name = fullName (r.name); p.defaultValue = r.def; p.role = r.role;                  \
             p.hasRange = r.hasRange; p.displayMin = r.lo; p.displayMax = r.hi;         \
             p.labels = r.labels; p.engineIndex = i;                                    \
             if ((int) e.controls.size() < maxControls) e.controls.push_back (p);       \

@@ -28,6 +28,7 @@ public:
 private:
     class PresetNameButton;
     void timerCallback() override;
+    void updateRings();
     void handleAsyncUpdate() override;
     void openBrowser (bool save = false);
     void closeBrowser();

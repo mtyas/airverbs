@@ -56,6 +56,22 @@ struct TestPlayHead : juce::AudioPlayHead
 };
 
 /** Sidechain, beat ducking and tempo sync */
+/** Every value's own text, typed back in, must give that value: "50%" used to be read as 50 */
+static void testTypedValues()
+{
+    std::cout << "Typed values:" << std::endl;
+    AirverbsProcessor p;
+    int wrong = 0;
+    for (auto* prm : p.getParameters())
+        for (float at : { 0.0f, 0.21f, 0.5f, 0.77f, 1.0f })
+        {
+            const auto text = prm->getText (at, 64);
+            if (prm->getText (prm->getValueForText (text), 64) == text) continue;
+            if (++wrong < 6) std::cout << "  " << prm->getName (40) << " misreads " << text << std::endl;
+        }
+    CHECK (wrong == 0, "typed values are misread");
+}
+
 static void testSyncAndSidechain()
 {
     std::cout << "Sync and sidechain:" << std::endl;
@@ -372,6 +388,7 @@ int main()
     CHECK (p.presets.deleteUser (idx), "delete failed");
     PresetManager::getUserDirectory().getChildFile ("Test").deleteRecursively();
 
+    testTypedValues();
     testSyncAndSidechain();
     testModulationStarsAndImpulse();
 

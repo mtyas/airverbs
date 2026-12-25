@@ -139,7 +139,7 @@ AirverbsEditor::AirverbsEditor (AirverbsProcessor& p) : AudioProcessorEditor (p)
     size  = std::make_unique<AirKnob> (processor, ids::size, spaceCol, true);
     decay = std::make_unique<AirKnob> (processor, ids::decay, spaceCol, true);
     tone  = std::make_unique<AirKnob> (processor, ids::tone, spaceCol, true);
-    regen = std::make_unique<AirKnob> (processor, ids::feedback, juce::Colour (0xffffc46b));
+    regen = std::make_unique<AirKnob> (processor, ids::feedback, juce::Colour (0xffe1b675));
     size->setDescription ("Macro: pushes every star's size-type controls (Bigness, RmSize, Delay...) up or down together.");
     decay->setDescription ("Macro: pushes every star's decay-type controls (Regen, Sustain, RT60...) up or down together.");
     tone->setDescription ("Macro: brightens or darkens every star's tone controls (Filter, Darkness, Damping...) together.");
@@ -261,14 +261,14 @@ void AirverbsEditor::resized()
     freeze->setBounds (L (746, 694, 140, 34));
 
     // output
-    duck->setBounds (L (916, 562, 64, 80));
-    width->setBounds (L (982, 562, 64, 80));
-    lowCut->setBounds (L (1048, 562, 64, 80));
-    highCut->setBounds (L (1114, 562, 64, 80));
+    duck->setBounds (L (916, 561, 64, 80));
+    width->setBounds (L (982, 561, 64, 80));
+    lowCut->setBounds (L (1048, 561, 64, 80));
+    highCut->setBounds (L (1114, 561, 64, 80));
     input->setBounds (L (916, 648, 64, 80));
-    mix->setBounds (L (984, 640, 84, 100));
+    mix->setBounds (L (986, 646, 80, 90));
     output->setBounds (L (1070, 648, 64, 80));
-    duckSource.setBounds (L (920, 738, 140, 24));
+    duckSource.setBounds (L (920, 740, 140, 22));
 
     if (browser != nullptr) browser->setBounds (getLocalBounds());
 }
@@ -318,7 +318,7 @@ void AirverbsEditor::paintOverChildren (juce::Graphics& g)
         const float lvl = ch == 0 ? meterL : meterR;
         const float norm = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (lvl, -60.0f) + 60.0f) / 60.0f);
         auto fill = bar.withTrimmedTop (bar.getHeight() * (1.0f - norm));
-        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffff5f5f), bar.getX(), bar.getY(), palette::accent, bar.getX(), bar.getBottom(), false));
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffe17171), bar.getX(), bar.getY(), palette::accent, bar.getX(), bar.getBottom(), false));
         g.fillRoundedRectangle (fill, 2.0f);
     }
     if (processor.midiLearn.isLearning())
@@ -383,12 +383,49 @@ void AirverbsEditor::timerCallback()
         meterL = l; meterR = r;
         repaint (L (1140, 656, 40, 80));
     }
+    updateRings();
     bool moving = false;
     for (auto& id : { ids::lfo (0, "target"), ids::lfo (1, "target"), ids::followTarget }) moving |= processor.apvts.getRawParameterValue (id)->load() > 0.5f;
     modulation.setToggleState (moving, juce::dontSendNotification);
     const bool dirty = processor.presets.isDirty();
     if (dirty != presetName->dirty) { presetName->dirty = dirty; presetName->repaint(); }
     if (processor.midiLearn.isLearning()) repaint (L (250, 18, 145, 20));
+}
+
+/** Shows on the knobs where the modulators have moved them, by the same rules as Constellation::modulate */
+void AirverbsEditor::updateRings()
+{
+    AirKnob* knobs[] = { nullptr, mix.get(), morph.get(), size.get(), decay.get(), tone.get(), regen.get(), width.get(), lowCut.get(), highCut.get(), vecX.get(), vecY.get(),
+                         &stars[0]->getLevel(), &stars[1]->getLevel(), &stars[2]->getLevel(), &stars[3]->getLevel(),
+                         &stars[0]->getPan(), &stars[1]->getPan(), &stars[2]->getPan(), &stars[3]->getPan() };
+    static_assert (std::size (knobs) == (size_t) ModTarget::count);
+    std::array<float, (size_t) ModTarget::count> values;
+    values.fill (-1.0e9f);
+    const auto raw = [this] (const juce::String& id) { return processor.apvts.getRawParameterValue (id)->load(); };
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto target = (size_t) juce::jlimit (0, (int) ModTarget::count - 1, juce::roundToInt (raw (i < 2 ? ids::lfo (i, "target") : ids::followTarget)));
+        if (target == 0) continue;
+        const float v = processor.network.telemetry.modulator[(size_t) i].load() * raw (i < 2 ? ids::lfo (i, "depth") : ids::followDepth);
+        auto& value = values[target];
+        if (value < -1.0e8f) value = raw (knobs[target]->getParamID());
+        const auto t = (ModTarget) target;
+        if (t == ModTarget::LowCut || t == ModTarget::HighCut) value *= std::pow (2.0f, 4.0f * v);
+        else if (t == ModTarget::ListenerX || t == ModTarget::ListenerY) value += 0.5f * v;
+        else if (t >= ModTarget::LevelA && t <= ModTarget::LevelD) value += 24.0f * v;
+        else value += v;
+    }
+    // The orbit moves the listener as well
+    if (raw (ids::orbitDepth) > 0.001f)
+    {
+        values[(size_t) ModTarget::ListenerX] = processor.network.telemetry.posX.load();
+        values[(size_t) ModTarget::ListenerY] = processor.network.telemetry.posY.load();
+    }
+    for (size_t t = 1; t < values.size(); ++t)
+    {
+        const auto range = processor.apvts.getParameterRange (knobs[t]->getParamID());
+        knobs[t]->setModulated (values[t] < -1.0e8f ? -1.0f : range.convertTo0to1 (juce::jlimit (range.start, range.end, values[t])));
+    }
 }
 
 void AirverbsEditor::handleAsyncUpdate()
@@ -498,7 +535,7 @@ void AirverbsEditor::showAbout()
                       "Tips:\n"
                       "  - Drag the listener in the 3D view to blend the stars; right-drag orbits the camera.\n"
                       "  - Right-click any control for MIDI learn.\n"
-                      "  - Shift-drag for fine adjustment, double-click to reset.\n"
+                      "  - Shift-drag for fine adjustment, double-click to reset, click a value to type one.\n"
                       "  - Cmd/Ctrl+Z undo, Cmd/Ctrl+Shift+Z redo.\n\n"
                       "Airverbs is free and open source, released into the public domain (The Unlicense).\n"
                       "Support Airwindows: patreon.com/airwindows")

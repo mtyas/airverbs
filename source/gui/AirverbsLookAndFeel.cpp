@@ -5,13 +5,13 @@ namespace airverbs
 
 juce::Colour palette::star (int s)
 {
-    static const juce::uint32 c[] = { 0xffffb347, 0xff4fd1ff, 0xffff5fa2, 0xff9cff6a };
+    static const juce::uint32 c[] = { 0xffe1af69, 0xff6bc2e1, 0xffe171a0, 0xff99e174 };
     return juce::Colour (c[juce::jlimit (0, 3, s)]);
 }
 
 juce::Colour palette::family (int f)
 {
-    static const juce::uint32 c[] = { 0xffe8c37a, 0xffd99a6c, 0xff9ec9e8, 0xffb69cff, 0xffff8fb1, 0xfff4f1a1 };
+    static const juce::uint32 c[] = { 0xffd9b979, 0xffd39c74, 0xff9ec9e8, 0xffb69cff, 0xffe1819e, 0xfff4f1a1 };
     return juce::Colour (c[juce::jlimit (0, 5, f)]);
 }
 
