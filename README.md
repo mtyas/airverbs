@@ -1,6 +1,6 @@
 # Airverbs — a constellation of Airwindows reverbs
 
-**by mtyas · v0.77 · public domain (The Unlicense)**
+**by mtyas · v0.78 · public domain (The Unlicense)**
 
 ![Airverbs](docs/screenshot.png)
 
@@ -106,7 +106,7 @@ Re-render the assets (optional, the PNGs are committed):
 Releases are built by GitHub Actions (`.github/workflows/build.yml`): every push builds and
 tests macOS, Windows and Linux, and pushing a version tag publishes a Release with the zips:
 ```
-git tag v0.77 && git push origin v0.77
+git tag v0.78 && git push origin v0.78
 ```
 
 Requirements to build locally: CMake ≥ 3.22, a C++20 compiler (Xcode CLT / MSVC 2022 / GCC 11+), git.
