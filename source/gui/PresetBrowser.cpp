@@ -4,7 +4,7 @@
 namespace airverbs
 {
 
-static const juce::String favouritesLabel = "Favourites";
+static const juce::String favouritesLabel = PresetManager::favouriteOnes;
 
 // ------------------------------------------------------------------------------------- category list
 class PresetBrowser::CategoryModel : public juce::ListBoxModel
@@ -27,10 +27,16 @@ public:
         g.setColour (selected ? palette::text : palette::textDim);
         g.drawText (name == favouritesLabel ? juce::String (juce::CharPointer_UTF8 ("\xe2\x98\x85 ")) + name : name,
                     r.withTrimmedLeft (10), juce::Justification::centredLeft);
+        g.setFont (AirverbsLookAndFeel::font ((float) h * 0.4f));
+        g.setColour (palette::textFaint);
+        g.drawText (juce::String (owner.presets.listed (name).size()), r.withTrimmedRight (10), juce::Justification::centredRight);
     }
     void selectedRowsChanged (int row) override
     {
-        if (row >= 0) { owner.currentCategory = owner.categories[row]; owner.rebuildFilter(); }
+        if (row < 0) return;
+        owner.currentCategory = owner.categories[row];
+        owner.presets.setGroup (owner.currentCategory);
+        owner.rebuildFilter();
     }
 private:
     PresetBrowser& owner;
@@ -86,6 +92,7 @@ public:
             const auto& p = owner.presets.getAll()[(size_t) idx];
             owner.presets.setFavourite (p, ! owner.presets.isFavourite (p));
             owner.presetList.repaint();
+            owner.categoryList.repaint();
             return;
         }
         owner.selectedPresetChanged (row, true);
@@ -202,11 +209,14 @@ PresetBrowser::PresetBrowser (AirverbsProcessor& p) : processor (p), presets (p.
     search.addListener (this);
     search.setFont (AirverbsLookAndFeel::font (15.0f));
     search.setIndents (10, 6);
-    for (auto* c : std::initializer_list<juce::Component*> { &search, &categoryList, &presetList, &saveButton, &renameButton, &deleteButton,
+    for (auto* c : std::initializer_list<juce::Component*> { &search, &randomButton, &categoryList, &presetList, &saveButton, &renameButton, &deleteButton,
                                                              &importButton, &exportButton, &folderButton, &initButton, &closeButton })
         addAndMakeVisible (c);
 
     saveButton.onClick = [this] { showSaveDialog(); };
+    randomButton.setTooltip ("Loads any preset of this group");
+    randomButton.onClick = [this] { presets.loadRandom(); rebuildFilter(); };
+    currentCategory = presets.getGroup();
     closeButton.onClick = [this] { if (onClose) onClose(); };
     initButton.onClick = [this] { presets.loadInit(); refresh(); };
     folderButton.onClick = [] { PresetManager::getUserDirectory().revealToUser(); };
@@ -231,7 +241,11 @@ PresetBrowser::PresetBrowser (AirverbsProcessor& p) : processor (p), presets (p.
         juce::Component::SafePointer<PresetBrowser> safe (this);
         aw->enterModalState (true, juce::ModalCallbackFunction::create ([safe, aw, idx] (int r)
         {
-            if (safe != nullptr && r == 1) { safe->presets.renameUser (idx, aw->getTextEditorContents ("name")); safe->refresh(); }
+            if (safe == nullptr || r != 1) return;
+            if (! safe->presets.renameUser (idx, aw->getTextEditorContents ("name")))
+                juce::NativeMessageBox::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::WarningIcon).withTitle ("Not renamed")
+                                                       .withMessage ("Another preset of this category already has that name.").withButton ("OK").withAssociatedComponent (safe), nullptr);
+            safe->refresh();
         }), true);
     };
     importButton.onClick = [this]
@@ -269,8 +283,7 @@ PresetBrowser::~PresetBrowser()
 void PresetBrowser::refresh()
 {
     categories.clear();
-    categories.add ("All");
-    categories.add (favouritesLabel);
+    for (auto* g : { PresetManager::everything, PresetManager::favouriteOnes, PresetManager::lastUsed, PresetManager::ownOnes }) categories.add (g);
     for (auto& c : presets.getCategories()) categories.addIfNotAlreadyThere (c);
     categoryList.updateContent();
     const int catRow = juce::jmax (0, categories.indexOf (currentCategory));
@@ -284,11 +297,9 @@ void PresetBrowser::rebuildFilter()
     filtered.clear();
     const auto query = search.getText().trim().toLowerCase();
     const auto& all = presets.getAll();
-    for (size_t i = 0; i < all.size(); ++i)
+    for (const int i : presets.listed (currentCategory))
     {
-        const auto& p = all[i];
-        if (currentCategory == favouritesLabel && ! presets.isFavourite (p)) continue;
-        if (currentCategory != "All" && currentCategory != favouritesLabel && p.category != currentCategory) continue;
+        const auto& p = all[(size_t) i];
         if (query.isNotEmpty())
         {
             juce::String hay = (p.name + " " + p.category + " " + p.description + " " + p.author).toLowerCase();
@@ -300,7 +311,7 @@ void PresetBrowser::rebuildFilter()
                 all_ &= hay.contains (word);
             if (! all_) continue;
         }
-        filtered.push_back ((int) i);
+        filtered.push_back (i);
     }
     presetList.updateContent();
     presetList.deselectAllRows();
@@ -311,6 +322,7 @@ void PresetBrowser::rebuildFilter()
             presetList.scrollToEnsureRowIsOnscreen ((int) r);
         }
     presetList.repaint();
+    categoryList.repaint();
     repaint();
 }
 
@@ -363,6 +375,8 @@ void PresetBrowser::resized()
     r.removeFromTop (juce::roundToInt (30 * s));
     auto top = r.removeFromTop (juce::roundToInt (36 * s));
     closeButton.setBounds (top.removeFromRight (juce::roundToInt (90 * s)));
+    top.removeFromRight (juce::roundToInt (10 * s));
+    randomButton.setBounds (top.removeFromRight (juce::roundToInt (90 * s)));
     top.removeFromRight (juce::roundToInt (10 * s));
     search.setBounds (top);
     r.removeFromTop (juce::roundToInt (12 * s));
@@ -429,7 +443,7 @@ void PresetBrowser::paint (juce::Graphics& g)
     {
         g.setFont (AirverbsLookAndFeel::font (14 * s));
         g.setColour (palette::textFaint);
-        g.drawText ("No presets match.", presetList.getBounds().toFloat(), juce::Justification::centred);
+        g.drawText (search.isEmpty() ? (currentCategory == favouritesLabel ? "Click a star to keep a preset here." : "Nothing here yet.") : "No presets match.", presetList.getBounds().toFloat(), juce::Justification::centred);
     }
 }
 

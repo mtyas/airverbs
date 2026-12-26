@@ -4,7 +4,17 @@
 namespace airverbs
 {
 
-PresetManager::PresetManager (juce::AudioProcessorValueTreeState& s, History& h) : apvts (s), history (h)
+static juce::File settingsFile()
+{
+#if JUCE_MAC
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Application Support/Airverbs/settings.xml");
+#else
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Airverbs/settings.xml");
+#endif
+}
+
+PresetManager::PresetManager (juce::AudioProcessorValueTreeState& s, History& h)
+    : apvts (s), history (h), recent (settingsFile().getSiblingFile ("last used.txt"))
 {
     loadFavourites();
     rescan();
@@ -20,15 +30,6 @@ juce::File PresetManager::getUserDirectory()
 #endif
     dir.createDirectory();
     return dir;
-}
-
-static juce::File settingsFile()
-{
-#if JUCE_MAC
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Application Support/Airverbs/settings.xml");
-#else
-    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("Airverbs/settings.xml");
-#endif
 }
 
 void PresetManager::rescan()
@@ -101,6 +102,22 @@ void PresetManager::apply (const Preset& preset)
     }
 }
 
+std::vector<int> PresetManager::listed (const juce::String& g) const
+{
+    std::vector<int> out;
+    if (g == lastUsed)
+    {
+        for (auto& key : recent.get())
+            for (size_t i = 0; i < presets.size(); ++i)
+                if (presets[i].key() == key) { out.push_back ((int) i); break; }
+        return out;
+    }
+    for (size_t i = 0; i < presets.size(); ++i)
+        if (g == everything || (g == favouriteOnes ? isFavourite (presets[i]) : g == ownOnes ? ! presets[i].factory : presets[i].category == g))
+            out.push_back ((int) i);
+    return out;
+}
+
 bool PresetManager::load (int index)
 {
     if (index < 0 || index >= (int) presets.size()) return false;
@@ -111,6 +128,7 @@ bool PresetManager::load (int index)
     currentIndex = index;
     currentName = p.name;
     loadedSnapshot = currentPlainValues();
+    recent.toFront (p.key());
     if (onChange) onChange();
     return true;
 }
@@ -128,10 +146,18 @@ void PresetManager::loadInit()
 
 bool PresetManager::loadNext (int delta)
 {
-    if (presets.empty()) return false;
-    const int n = (int) presets.size();
-    const int start = currentIndex < 0 ? (delta > 0 ? -1 : 0) : currentIndex;
-    return load (((start + delta) % n + n) % n);
+    const auto shown = listed (group);
+    const auto order = recent.get(); // stepping through the last used ones leaves their order alone
+    const bool ok = load (PresetKeys::step (shown.empty() ? listed (everything) : shown, currentIndex, delta));
+    if (ok && group == lastUsed)
+        for (int i = order.size(); --i >= 0;) recent.toFront (order[i]);
+    return ok;
+}
+
+bool PresetManager::loadRandom()
+{
+    const auto shown = listed (group);
+    return load (PresetKeys::random (shown.empty() ? listed (everything) : shown, currentIndex));
 }
 
 Preset PresetManager::capture (const juce::String& name, const juce::String& category, const juce::String& description) const
@@ -196,7 +222,10 @@ bool PresetManager::saveUser (const juce::String& name, const juce::String& cate
 bool PresetManager::deleteUser (int index)
 {
     if (index < 0 || index >= (int) presets.size() || presets[(size_t) index].factory) return false;
-    if (! presets[(size_t) index].file.moveToTrash()) return false;
+    const auto p = presets[(size_t) index];
+    if (! p.file.moveToTrash()) return false;
+    if (isFavourite (p)) setFavourite (p, false);
+    recent.rename (p.key(), {});
     if (index == currentIndex) currentIndex = -1;
     rescan();
     return true;
@@ -209,9 +238,21 @@ bool PresetManager::renameUser (int index, const juce::String& newName)
     const auto clean = juce::File::createLegalFileName (newName.trim());
     if (clean.isEmpty()) return false;
     auto newFile = p.file.getSiblingFile (clean + extension);
+    if (newFile != p.file && newFile.existsAsFile()) return false; // that name is another preset's
+    const auto oldKey = p.key();
+    const bool starred = isFavourite (p);
     p.name = newName.trim();
     if (! writeFile (p, newFile)) return false;
     if (newFile != p.file) p.file.deleteFile();
+    recent.rename (oldKey, p.key());
+    if (starred && p.key() != oldKey)
+    {
+        favourites.removeString (oldKey);
+        favourites.addIfNotAlreadyThere (p.key());
+        saveFavourites();
+    }
+    // Keeps the renamed preset the current one when the list is read again
+    if (index == currentIndex) presets[(size_t) index].name = p.name;
     if (index == currentIndex) currentName = p.name;
     rescan();
     return true;
@@ -237,6 +278,8 @@ bool PresetManager::isFavourite (const Preset& p) const { return favourites.cont
 
 void PresetManager::setFavourite (const Preset& p, bool fav)
 {
+    favourites.clear(); // another window may have changed them
+    loadFavourites();
     if (fav) favourites.addIfNotAlreadyThere (p.key());
     else     favourites.removeString (p.key());
     saveFavourites();

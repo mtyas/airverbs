@@ -65,14 +65,14 @@ Formats: **VST3, CLAP, AU** (macOS), **LV2** (Linux) and a **Standalone** app on
   Mapped controls show a dot. The MIDI button lists every mapping and can clear them. Mappings are
   saved with the session.
 * **Preset browser:** search across names, categories, notes and engine names. Includes
-  categories, favourites, click-to-audition, Save As (name, category and notes), rename, delete
+  categories, favourites, last used, random, click-to-audition, Save As (name, category and notes), rename, delete
   (to trash), import, export and reveal folder. There are 41 factory presets in 8 categories.
   User presets are plain XML `.airverb` files:
   * macOS `~/Library/Audio/Presets/Airverbs`
   * Windows `%APPDATA%\Airverbs\Presets`
   * Linux `~/.config/Airverbs/Presets`
 
-  Sub-folders become categories. ←/→ step through presets.
+  Sub-folders become categories. ←/→ step through the presets of the group chosen in the browser.
 * **Single stars:** the algorithm menu saves, loads, copies and pastes one star (algorithm, controls and
   mix settings). Saved stars are `.airstar` files in the `Stars` folder beside the presets.
 * **CPU per star:** each panel shows the share of one processor core its algorithm needs.

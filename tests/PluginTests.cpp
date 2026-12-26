@@ -385,7 +385,38 @@ int main()
     const int idx = p.presets.getCurrentIndex();
     CHECK (idx >= 0 && ! p.presets.getAll()[(size_t) idx].factory, "saved preset not current");
     CHECK (p.presets.load (idx), "load user preset failed");
-    CHECK (p.presets.deleteUser (idx), "delete failed");
+    {
+        auto& pm = p.presets;
+        CHECK (pm.listed (PresetManager::lastUsed).front() == idx && pm.listed (PresetManager::ownOnes).size() == 1, "last used or own presets not listed");
+        pm.setFavourite (pm.getAll()[(size_t) idx], true);
+        CHECK (pm.renameUser (idx, "Airverbs Renamed Preset") && pm.getCurrentName() == "Airverbs Renamed Preset", "rename failed");
+        const int renamed = pm.getCurrentIndex();
+        CHECK (renamed >= 0 && pm.isFavourite (pm.getAll()[(size_t) renamed]) && pm.listed (PresetManager::lastUsed).front() == renamed, "the renamed preset lost its star or its place");
+        CHECK (pm.saveUser ("Airverbs Test Preset", "Test", "temporary") && ! pm.renameUser (pm.getCurrentIndex(), "Airverbs Renamed Preset"), "renaming replaced another preset");
+        CHECK (pm.deleteUser (pm.getCurrentIndex()), "delete failed");
+
+        // The arrows and Random stay within the group
+        const auto category = pm.getAll()[0].category;
+        const auto inside = pm.listed (category);
+        pm.load (inside.front());
+        pm.setGroup (category);
+        for (size_t i = 1; i <= inside.size(); ++i)
+            CHECK (pm.loadNext (1) && pm.getCurrentIndex() == inside[i % inside.size()], "the arrow left the group");
+        CHECK (pm.loadNext (-1) && pm.getCurrentIndex() == inside.back(), "the back arrow left the group");
+        for (int i = 0; i < 20; ++i)
+        {
+            const int was = pm.getCurrentIndex();
+            CHECK (pm.loadRandom() && pm.getCurrentIndex() != was && pm.getAll()[(size_t) pm.getCurrentIndex()].category == category, "Random left the group");
+        }
+        pm.setGroup (PresetManager::lastUsed);
+        const auto order = pm.listed (PresetManager::lastUsed);
+        for (size_t i = 1; i < order.size(); ++i)
+            CHECK (pm.loadNext (1) && pm.getCurrentIndex() == order[i], "stepping through the last used ones changed their order");
+        pm.setGroup (PresetManager::everything);
+        for (int i = 0; i < (int) pm.getAll().size(); ++i)
+            if (pm.getAll()[(size_t) i].name == "Airverbs Renamed Preset") { CHECK (pm.load (i) && pm.deleteUser (i), "delete failed"); break; }
+        CHECK (pm.listed (PresetManager::favouriteOnes).empty() && pm.listed (PresetManager::ownOnes).empty(), "a deleted preset left traces");
+    }
     PresetManager::getUserDirectory().getChildFile ("Test").deleteRecursively();
 
     testTypedValues();
