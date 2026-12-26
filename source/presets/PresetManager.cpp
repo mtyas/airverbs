@@ -2,6 +2,16 @@
 #include "../state/Parameters.h"
 #include "../state/History.h"
 
+/** Moves a file to the bin. On Linux, JUCE does so only if there is a bin, and an account that never threw anything away has none yet */
+static bool moveToBin(const juce::File& file)
+{
+   #if JUCE_LINUX
+    if (! juce::File("~/.Trash").isDirectory())
+        juce::File("~/.local/share/Trash/files").createDirectory();
+   #endif
+    return file.moveToTrash();
+}
+
 namespace airverbs
 {
 
@@ -225,7 +235,7 @@ bool PresetManager::deleteUser (int index)
 {
     if (index < 0 || index >= (int) presets.size() || presets[(size_t) index].factory) return false;
     const auto p = presets[(size_t) index];
-    if (! p.file.moveToTrash()) return false;
+    if (! moveToBin(p.file)) return false;
     if (isFavourite (p)) setFavourite (p, false);
     recent.rename (p.key(), {});
     if (index == currentIndex) currentIndex = -1;
