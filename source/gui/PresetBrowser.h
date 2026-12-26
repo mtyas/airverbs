@@ -40,14 +40,14 @@ private:
     juce::ListBox categoryList, presetList;
     std::unique_ptr<CategoryModel> categoryModel;
     std::unique_ptr<PresetModel> presetModel;
-    juce::TextButton saveButton { "Save As..." }, renameButton { "Rename" }, deleteButton { "Delete" },
+    juce::TextButton randomButton { "Random" }, saveButton { "Save As..." }, renameButton { "Rename" }, deleteButton { "Delete" },
                      importButton { "Import..." }, exportButton { "Export..." }, folderButton { "Open Folder" },
                      initButton { "Init" }, closeButton { "Close" };
     std::unique_ptr<SaveDialog> saveDialog;
     std::unique_ptr<juce::FileChooser> chooser;
 
     juce::StringArray categories;
-    juce::String currentCategory = "All";
+    juce::String currentCategory; // what the lists show; it is the arrows' group too
     std::vector<int> filtered;
     juce::Rectangle<float> panelBounds;
 };

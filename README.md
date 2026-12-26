@@ -1,6 +1,6 @@
 # Airverbs — a constellation of Airwindows reverbs
 
-**by mtyas · v0.78 · public domain (The Unlicense)**
+**by mtyas · v0.79 · public domain (The Unlicense)**
 
 ![Airverbs](docs/screenshot.png)
 
@@ -21,7 +21,9 @@ Formats: **VST3, CLAP, AU** (macOS), **LV2** (Linux) and a **Standalone** app on
 
 * **Four stars (A–D).** Each one runs any Airwindows reverb. Its native controls (Regen, Derez,
   Bigness...) appear on the star's panel and relabel themselves for each algorithm. Each star also
-  has level, pan, width, mute and up to 500 ms of pre-delay. Switching algorithm crossfades without
+  has a level fader with a meter, and a *Mix* page with pan, width and up to 500 ms of pre-delay
+  (Shift-click *Reverb* or *Mix* to turn all four panels at once). Click the letter in a star's corner
+  to mute it. Switching algorithm crossfades without
   clicks: engines are built on a background thread, and the audio thread never allocates.
 * **Seven topologies** decide how the stars are connected:
   | Topology | What it does | Morph knob |
@@ -61,18 +63,20 @@ Formats: **VST3, CLAP, AU** (macOS), **LV2** (Linux) and a **Standalone** app on
 ## Workflow features
 
 * **See and drag:** a moving ring on a knob shows what an LFO, the follower or the orbit does to it. Drag the graphs in the Modulation and Decay pop-ups to change speed, depth, decay and tone.
+* **Locked output:** the padlock beside OUTPUT keeps the output section as it is while you change
+  presets or press Random. It is saved with the project.
 * **MIDI learn:** right-click any knob or switch, then choose *MIDI Learn* and move a controller.
   Mapped controls show a dot. The MIDI button lists every mapping and can clear them. Mappings are
   saved with the session.
 * **Preset browser:** search across names, categories, notes and engine names. Includes
-  categories, favourites, click-to-audition, Save As (name, category and notes), rename, delete
+  categories, favourites, last used, random, click-to-audition, Save As (name, category and notes), rename, delete
   (to trash), import, export and reveal folder. There are 41 factory presets in 8 categories.
   User presets are plain XML `.airverb` files:
   * macOS `~/Library/Audio/Presets/Airverbs`
   * Windows `%APPDATA%\Airverbs\Presets`
   * Linux `~/.config/Airverbs/Presets`
 
-  Sub-folders become categories. ←/→ step through presets.
+  Sub-folders become categories. ←/→ step through the presets of the group chosen in the browser.
 * **Single stars:** the algorithm menu saves, loads, copies and pastes one star (algorithm, controls and
   mix settings). Saved stars are `.airstar` files in the `Stars` folder beside the presets.
 * **CPU per star:** each panel shows the share of one processor core its algorithm needs.
@@ -106,7 +110,7 @@ Re-render the assets (optional, the PNGs are committed):
 Releases are built by GitHub Actions (`.github/workflows/build.yml`): every push builds and
 tests macOS, Windows and Linux, and pushing a version tag publishes a Release with the zips:
 ```
-git tag v0.78 && git push origin v0.78
+git tag v0.79 && git push origin v0.79
 ```
 
 Requirements to build locally: CMake ≥ 3.22, a C++20 compiler (Xcode CLT / MSVC 2022 / GCC 11+), git.

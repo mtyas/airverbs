@@ -28,12 +28,12 @@ public:
         const int idx = pm.getCurrentIndex();
         juce::String cat = idx >= 0 ? pm.getAll()[(size_t) idx].category : juce::String ("Init");
         auto text = r.reduced (12.0f, 0.0f);
-        g.setFont (AirverbsLookAndFeel::font (r.getHeight() * 0.32f, true).withExtraKerningFactor (0.12f));
+        g.setFont (AirverbsLookAndFeel::font (r.getHeight() * 0.42f, true).withExtraKerningFactor (0.06f));
         g.setColour (palette::accent.withAlpha (0.6f));
         g.drawText (cat.toUpperCase(), text, juce::Justification::centredRight);
         g.setFont (AirverbsLookAndFeel::font (r.getHeight() * 0.5f, true));
         g.setColour (palette::text);
-        g.drawText (pm.getCurrentName() + (dirty ? " *" : ""), text.withTrimmedRight (110.0f), juce::Justification::centredLeft);
+        g.drawText (pm.getCurrentName() + (dirty ? " *" : ""), text.withTrimmedRight (138.0f), juce::Justification::centredLeft);
     }
     bool dirty = false;
 private:
@@ -47,7 +47,10 @@ AirverbsEditor::AirverbsEditor (AirverbsProcessor& p) : AudioProcessorEditor (p)
     setWantsKeyboardFocus (true);
 
     for (int s = 0; s < numSlots; ++s)
+    {
         addAndMakeVisible (stars.add (new StarPanel (processor, s)));
+        stars[s]->onPageForAll = [this] (bool mixPage) { for (auto* star : stars) star->showMix (mixPage); };
+    }
     view = std::make_unique<ConstellationView> (processor);
     addAndMakeVisible (*view);
 
@@ -66,7 +69,7 @@ AirverbsEditor::AirverbsEditor (AirverbsProcessor& p) : AudioProcessorEditor (p)
     modulation.onClick = [this] { showPopup (std::make_unique<ModulationPanel> (processor), modulation); };
     decayView.onClick = [this] { showPopup (std::make_unique<DecayPanel> (processor), decayView); };
     info.onClick = [this] { showAbout(); };
-    for (auto* b : { &prevPreset, &nextPreset, &savePreset, &undo, &redo, &historyButton, &dice, &midi, &modulation, &decayView, &info })
+    for (auto* b : { &prevPreset, &nextPreset, &savePreset, &undo, &redo, &historyButton, &dice, &midi, &modulation, &decayView, &info, &outputLock })
         addAndMakeVisible (*b);
 
     // ---- topology
@@ -166,6 +169,9 @@ AirverbsEditor::AirverbsEditor (AirverbsProcessor& p) : AudioProcessorEditor (p)
     for (auto* c : { duck.get(), width.get(), lowCut.get(), highCut.get(), input.get(), mix.get(), output.get() })
         addAndMakeVisible (c);
 
+    outputLock.onClick = [this] { processor.setOutputLocked (! processor.isOutputLocked()); showOutputLock(); };
+    showOutputLock();
+
     processor.history.onChange = [this] { triggerAsyncUpdate(); };
     processor.presets.onChange = [this] { triggerAsyncUpdate(); };
     processor.midiLearn.onMappingsChanged = [this] { triggerAsyncUpdate(); };
@@ -197,6 +203,14 @@ juce::Rectangle<int> AirverbsEditor::L (float x, float y, float w, float h) cons
 {
     const float s = (float) getWidth() / 1200.0f;
     return juce::Rectangle<float> (x * s, y * s, w * s, h * s).toNearestInt();
+}
+
+void AirverbsEditor::showOutputLock()
+{
+    const bool on = processor.isOutputLocked();
+    outputLock.setToggleState (on, juce::dontSendNotification);
+    outputLock.setTooltip (on ? "The output section is locked: presets and Random leave it as it is. Click to unlock."
+                              : "Lock the output section, so that presets and Random leave it as it is.");
 }
 
 void AirverbsEditor::updateTopology (int t)
@@ -268,7 +282,14 @@ void AirverbsEditor::resized()
     input->setBounds (L (916, 648, 64, 80));
     mix->setBounds (L (986, 646, 80, 90));
     output->setBounds (L (1070, 648, 64, 80));
-    duckSource.setBounds (L (920, 740, 140, 22));
+    duckSource.setBounds (L (920, 736, 150, 26));
+
+    outputLock.setBounds (L (1152, 536, 26, 22));
+
+    const float text = 15.5f * (float) getWidth() / 1200.0f;
+    for (auto* k : { morph.get(), orbitRate.get(), orbitDepth.get(), vecX.get(), vecY.get(), size.get(), decay.get(), tone.get(), regen.get(),
+                     duck.get(), width.get(), lowCut.get(), highCut.get(), input.get(), mix.get(), output.get() })
+        k->setTextHeight (text);
 
     if (browser != nullptr) browser->setBounds (getLocalBounds());
 }
@@ -288,18 +309,18 @@ void AirverbsEditor::paint (juce::Graphics& g)
         else { g.setColour (juce::Colours::black); g.fillRect (view->getBounds()); }
     }
 
-    auto title = [&] (float x, float y, float w, const juce::String& t, juce::Colour c) { drawSectionTitle (g, { x * s, y * s, w * s, 14 * s }, t, c); };
+    auto title = [&] (float x, float y, float w, const juce::String& t, juce::Colour c) { drawSectionTitle (g, { x * s, y * s, w * s, 16 * s }, t, c); };
     title (24, 544, 364, "TOPOLOGY", palette::accent);
     title (420, 544, 208, "ORBIT", juce::Colour (0xffc9b6ff));
     title (660, 544, 228, "SPACE", palette::accent);
-    title (920, 544, 256, "OUTPUT", palette::text);
+    title (920, 544, 222, "OUTPUT", palette::text);
 
     // morph description
-    g.setFont (AirverbsLookAndFeel::font (12.5f * s));
+    g.setFont (AirverbsLookAndFeel::font (14.0f * s));
     g.setColour (palette::textDim);
-    g.drawFittedText (topologyDescription (topology), L (108, 646, 280, 80), juce::Justification::topLeft, 5, 0.9f);
+    g.drawFittedText (topologyDescription (topology), L (108, 644, 284, 84), juce::Justification::topLeft, 5, 0.9f);
 
-    g.setFont (AirverbsLookAndFeel::font (10.5f * s, true).withExtraKerningFactor (0.15f));
+    g.setFont (AirverbsLookAndFeel::font (12.5f * s, true).withExtraKerningFactor (0.08f));
     g.setColour (palette::textFaint);
     g.drawText ("SHAPE", L (564, 574, 66, 14), juce::Justification::centredLeft);
     g.drawText ("SYNC", L (564, 627, 66, 14), juce::Justification::centredLeft);
@@ -323,7 +344,7 @@ void AirverbsEditor::paintOverChildren (juce::Graphics& g)
     }
     if (processor.midiLearn.isLearning())
     {
-        g.setFont (AirverbsLookAndFeel::font (12.0f * s, true));
+        g.setFont (AirverbsLookAndFeel::font (13.0f * s, true));
         g.setColour (palette::warn);
         g.drawText ("MIDI LEARN: move a controller...", L (250, 18, 145, 20), juce::Justification::centredRight);
     }
@@ -438,6 +459,7 @@ void AirverbsEditor::handleAsyncUpdate()
     midi.setToggleState (n > 0 || processor.midiLearn.isLearning(), juce::dontSendNotification);
     midi.setTooltip ("MIDI learn: right-click any control and choose MIDI Learn. " + juce::String (n) + " mapping(s). Click for the list.");
     presetName->repaint();
+    showOutputLock();
     if (browser != nullptr) browser->refresh();
     repaint();
 }

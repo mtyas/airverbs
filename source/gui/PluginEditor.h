@@ -57,7 +57,9 @@ private:
                midi { IconButton::Icon::Midi, "MIDI learn: right-click any control to learn. Click for mappings." },
                modulation { IconButton::Icon::Wave, "Modulation: two LFOs and an envelope follower that move the controls" },
                decayView { IconButton::Icon::Decay, "Decay: see how the reverb dies away and save it as an impulse response" },
-               info { IconButton::Icon::Info, "About Airverbs" };
+               info { IconButton::Icon::Info, "About Airverbs" },
+               outputLock { IconButton::Icon::Lock, {} };
+    void showOutputLock();
     std::unique_ptr<PresetNameButton> presetName;
 
     // topology

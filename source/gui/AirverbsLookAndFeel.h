@@ -31,7 +31,7 @@ public:
     static juce::Font mono (float height);
 
     juce::Font getPopupMenuFont() override { return font (15.0f); }
-    juce::Font getComboBoxFont (juce::ComboBox& b) override { return font (juce::jmin (15.0f, (float) b.getHeight() * 0.5f)); }
+    juce::Font getComboBoxFont (juce::ComboBox& b) override { return font (juce::jmin (15.0f, (float) b.getHeight() * 0.54f)); }
     juce::Font getTextButtonFont (juce::TextButton&, int h) override { return font (juce::jmin (14.0f, (float) h * 0.48f), true); }
     juce::Font getLabelFont (juce::Label& l) override { return font (l.getFont().getHeight()); }
 

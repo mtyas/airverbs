@@ -210,6 +210,25 @@ static void testModulationStarsAndImpulse()
     CHECK (p.network.telemetry.modulator[2].load() < 0.05f, "follower does not fall");
     for (auto& cpu : p.network.telemetry.cpu) CHECK (cpu.load() > 0.0f && cpu.load() < 1.0f, "CPU reading " << cpu.load());
 
+    // The padlock keeps the output section out of presets and Random
+    {
+        auto put = [&p] (const juce::String& id, float plain) { auto* prm = p.apvts.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (plain)); };
+        auto read = [&p] (const juce::String& id) { return p.apvts.getRawParameterValue (id)->load(); };
+        put (ids::mix, 0.77f); put (ids::lowCut, 333.0f); put (ids::output, -5.0f); put (ids::size, 0.9f);
+        p.setOutputLocked (true);
+        p.presets.load (3); p.randomise (-1);
+        CHECK (std::abs (read (ids::mix) - 0.77f) < 1e-3f && std::abs (read (ids::lowCut) - 333.0f) < 1.0f && std::abs (read (ids::output) + 5.0f) < 0.02f, "a locked output section was changed");
+        CHECK (std::abs (read (ids::size) - 0.9f) > 1e-3f, "the lock kept more than the output section");
+        p.presets.loadInit();
+        CHECK (std::abs (read (ids::mix) - 0.77f) < 1e-3f, "Init changed a locked output section");
+        juce::MemoryBlock saved; p.getStateInformation (saved);
+        AirverbsProcessor q; q.setStateInformation (saved.getData(), (int) saved.getSize());
+        CHECK (q.isOutputLocked(), "the lock is not saved with the project");
+        p.setOutputLocked (false);
+        p.presets.loadInit();
+        CHECK (std::abs (read (ids::mix) - 0.77f) > 1e-3f, "unlocked, a preset should set the output section");
+    }
+
     // A star carried from B to C, and undone
     const auto& reg = EngineRegistry::get();
     p.setSlotEngine (1, reg.indexOf ("Galactic3"));
@@ -385,7 +404,38 @@ int main()
     const int idx = p.presets.getCurrentIndex();
     CHECK (idx >= 0 && ! p.presets.getAll()[(size_t) idx].factory, "saved preset not current");
     CHECK (p.presets.load (idx), "load user preset failed");
-    CHECK (p.presets.deleteUser (idx), "delete failed");
+    {
+        auto& pm = p.presets;
+        CHECK (pm.listed (PresetManager::lastUsed).front() == idx && pm.listed (PresetManager::ownOnes).size() == 1, "last used or own presets not listed");
+        pm.setFavourite (pm.getAll()[(size_t) idx], true);
+        CHECK (pm.renameUser (idx, "Airverbs Renamed Preset") && pm.getCurrentName() == "Airverbs Renamed Preset", "rename failed");
+        const int renamed = pm.getCurrentIndex();
+        CHECK (renamed >= 0 && pm.isFavourite (pm.getAll()[(size_t) renamed]) && pm.listed (PresetManager::lastUsed).front() == renamed, "the renamed preset lost its star or its place");
+        CHECK (pm.saveUser ("Airverbs Test Preset", "Test", "temporary") && ! pm.renameUser (pm.getCurrentIndex(), "Airverbs Renamed Preset"), "renaming replaced another preset");
+        CHECK (pm.deleteUser (pm.getCurrentIndex()), "delete failed");
+
+        // The arrows and Random stay within the group
+        const auto category = pm.getAll()[0].category;
+        const auto inside = pm.listed (category);
+        pm.load (inside.front());
+        pm.setGroup (category);
+        for (size_t i = 1; i <= inside.size(); ++i)
+            CHECK (pm.loadNext (1) && pm.getCurrentIndex() == inside[i % inside.size()], "the arrow left the group");
+        CHECK (pm.loadNext (-1) && pm.getCurrentIndex() == inside.back(), "the back arrow left the group");
+        for (int i = 0; i < 20; ++i)
+        {
+            const int was = pm.getCurrentIndex();
+            CHECK (pm.loadRandom() && pm.getCurrentIndex() != was && pm.getAll()[(size_t) pm.getCurrentIndex()].category == category, "Random left the group");
+        }
+        pm.setGroup (PresetManager::lastUsed);
+        const auto order = pm.listed (PresetManager::lastUsed);
+        for (size_t i = 1; i < order.size(); ++i)
+            CHECK (pm.loadNext (1) && pm.getCurrentIndex() == order[i], "stepping through the last used ones changed their order");
+        pm.setGroup (PresetManager::everything);
+        for (int i = 0; i < (int) pm.getAll().size(); ++i)
+            if (pm.getAll()[(size_t) i].name == "Airverbs Renamed Preset") { CHECK (pm.load (i) && pm.deleteUser (i), "delete failed"); break; }
+        CHECK (pm.listed (PresetManager::favouriteOnes).empty() && pm.listed (PresetManager::ownOnes).empty(), "a deleted preset left traces");
+    }
     PresetManager::getUserDirectory().getChildFile ("Test").deleteRecursively();
 
     testTypedValues();

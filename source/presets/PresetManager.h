@@ -1,6 +1,7 @@
 #pragma once
 
 #include <juce_audio_processors/juce_audio_processors.h>
+#include "PresetKeys.h"
 
 namespace airverbs
 {
@@ -36,9 +37,23 @@ public:
     const std::vector<Preset>& getAll() const { return presets; }
     juce::StringArray getCategories() const;
 
+    // The groups of the browser: everything, favourites, last used, your own, or a category.
+    // The arrows and Random stay within the chosen one
+    static constexpr const char* everything = "All";
+    static constexpr const char* favouriteOnes = "Favourites";
+    static constexpr const char* lastUsed = "Last used";
+    static constexpr const char* ownOnes = "Your presets";
+    std::vector<int> listed (const juce::String& groupName) const; // in the order shown
+    const juce::String& getGroup() const noexcept { return group; }
+    void setGroup (const juce::String& g) { group = g; }
+    bool loadRandom();
+
+    /** While true, loading a preset (or Init) leaves the OUTPUT section as it is */
+    std::function<bool()> outputLocked;
+
     bool load (int index);
     void loadInit();
-    bool loadNext (int delta);  // +1 / -1, wraps
+    bool loadNext (int delta);  // +1 / -1, wraps, within the group
     bool saveUser (const juce::String& name, const juce::String& category, const juce::String& description);
     bool deleteUser (int index);
     bool renameUser (int index, const juce::String& newName);
@@ -70,6 +85,8 @@ private:
     History& history;
     std::vector<Preset> presets;
     juce::StringArray favourites;
+    PresetKeys recent;
+    juce::String group = everything;
     int currentIndex = -1;
     juce::String currentName = "Init";
     std::vector<float> loadedSnapshot;

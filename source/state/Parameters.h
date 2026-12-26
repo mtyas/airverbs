@@ -26,6 +26,13 @@ namespace airverbs::ids
     inline juce::String mute (int s)      { return slotPrefix (s) + "mute"; }
     inline juce::String control (int s, int k) { return slotPrefix (s) + "p" + juce::String (k + 1); }
 
+    /** The OUTPUT section, which the padlock keeps out of presets and Random */
+    inline bool isOutput (const juce::String& id)
+    {
+        for (auto* o : { &duck, &width, &lowCut, &highCut, &input, &mix, &output, &duckSource }) if (id == *o) return true;
+        return false;
+    }
+
     inline juce::String slotName (int s) { return juce::String::charToString ((juce::juce_wchar) ('A' + s)); }
 }
 

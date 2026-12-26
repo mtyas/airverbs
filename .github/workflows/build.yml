@@ -123,6 +123,13 @@ jobs:
           body: |
             Airverbs ${{ github.ref_name }} by mtyas: a constellation of all 53 Airwindows reverbs.
 
+            **New in this version**
+
+            * **Clearer verb panels** with larger labels, a *Reverb* and a *Mix* page, and a click on the letter to mute.
+            * **Lock the output section**, so that presets and Random leave it alone.
+            * **Preset browser**: last used, your own presets, Random, and arrows that stay within the group.
+            * Fixed: renaming a preset could replace another one.
+
             * **macOS** (universal arm64 + Intel): VST3, AU, CLAP, Standalone. The builds are not notarised, so see INSTALL.txt.
             * **Windows** (x64): VST3, CLAP, Standalone.
             * **Linux** (x64): VST3, CLAP, LV2, Standalone.

@@ -116,14 +116,14 @@ void ModulationPanel::mouseUp (const juce::MouseEvent&)
 void ModulationPanel::paint (juce::Graphics& g)
 {
     g.fillAll (palette::panel);
-    g.setFont (AirverbsLookAndFeel::font (12.0f));
+    g.setFont (AirverbsLookAndFeel::font (13.0f));
     g.setColour (palette::textDim);
     g.drawText ("Movement added on top of the knobs. Drag a graph: sideways for speed, up and down for depth.", 14, 10, 396, 18, juce::Justification::centredLeft);
     for (int i = 0; i < 3; ++i)
     {
         const int y = rowTop (i);
         drawSectionTitle (g, { 14.0f, (float) y, 392.0f, 14.0f }, i < 2 ? "LFO " + juce::String (i + 1) : juce::String ("FOLLOWER"), modColour);
-        g.setFont (AirverbsLookAndFeel::font (11.0f, true).withExtraKerningFactor (0.12f));
+        g.setFont (AirverbsLookAndFeel::font (12.5f, true).withExtraKerningFactor (0.12f));
         g.setColour (palette::textFaint);
         g.drawText ("MOVES", 216, y + 28, 110, 14, juce::Justification::centredLeft);
 

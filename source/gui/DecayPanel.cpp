@@ -131,7 +131,7 @@ void DecayPanel::paint (juce::Graphics& g)
     const auto plot = plotArea();
     g.setColour (juce::Colour (0xff07080a));
     g.fillRoundedRectangle (plot, 4.0f);
-    g.setFont (AirverbsLookAndFeel::font (11.0f));
+    g.setFont (AirverbsLookAndFeel::font (12.5f));
     for (int db = 0; db <= 60; db += 20)
     {
         const float y = plot.getY() + plot.getHeight() * (float) db / 72.0f;
@@ -146,7 +146,7 @@ void DecayPanel::paint (juce::Graphics& g)
         g.setColour (palette::textDim);
         g.drawText ("Measuring...", plot.reduced (10.0f), juce::Justification::topRight);
     }
-    g.setFont (AirverbsLookAndFeel::font (12.0f));
+    g.setFont (AirverbsLookAndFeel::font (13.0f));
     g.setColour (dragging ? palette::accent : palette::textDim);
     g.drawText (dragging ? "Decay " + macro (false).getCurrentValueAsText() + "    Tone " + macro (true).getCurrentValueAsText()
                          : juce::String ("Drag the graph: sideways for Decay, up and down for Tone"), 100, 8, 346, 18, juce::Justification::centredRight);
@@ -167,7 +167,7 @@ void DecayPanel::paint (juce::Graphics& g)
     }
     g.restoreState();
 
-    g.setFont (AirverbsLookAndFeel::font (11.0f));
+    g.setFont (AirverbsLookAndFeel::font (12.5f));
     g.setColour (palette::textDim);
     g.drawText ("0 s", 46, 216, 60, 14, juce::Justification::centredLeft);
     g.drawText (juce::String (result->seconds(), 1) + " s", 386, 216, 60, 14, juce::Justification::centredRight);

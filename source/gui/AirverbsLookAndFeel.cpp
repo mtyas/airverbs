@@ -103,7 +103,7 @@ void AirverbsLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rect
     if (shortcutKeyText.isNotEmpty())
     {
         g.setColour (palette::textDim);
-        g.setFont (font (12.0f));
+        g.setFont (font (13.0f));
         g.drawText (shortcutKeyText, textArea, juce::Justification::centredRight);
     }
     if (hasSubMenu)
@@ -119,7 +119,7 @@ void AirverbsLookAndFeel::drawPopupMenuItem (juce::Graphics& g, const juce::Rect
 void AirverbsLookAndFeel::drawPopupMenuSectionHeader (juce::Graphics& g, const juce::Rectangle<int>& area, const juce::String& text)
 {
     g.setColour (palette::textDim);
-    g.setFont (font (11.5f, true));
+    g.setFont (font (13.0f, true));
     g.drawText (text.toUpperCase(), area.reduced (10, 0), juce::Justification::bottomLeft);
 }
 

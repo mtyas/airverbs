@@ -32,6 +32,8 @@ public:
     AirKnob (AirverbsProcessor&, const juce::String& paramID, juce::Colour accent, bool bipolar = false);
     ~AirKnob() override;
 
+    /** The height of the name's and the value's line. 0: chosen from the knob's own size */
+    void setTextHeight (float h) { fixedText = h; repaint(); }
     void setLabel (const juce::String& l) { label = l; repaint(); }
     void setAccent (juce::Colour c)       { accent = c; repaint(); }
     void setValueFormatter (std::function<juce::String (float)> f) { formatter = std::move (f); repaint(); }
@@ -56,7 +58,7 @@ private:
     void showContextMenu();
     void updateTooltip();
     juce::String valueText() const;
-    float textHeight() const { return juce::jmax (9.0f, juce::jmin ((float) getWidth() * 0.2f, (float) getHeight() * 0.16f)); }
+    float textHeight() const { return fixedText > 0.0f ? fixedText : juce::jmax (11.0f, juce::jmin ((float) getWidth() * 0.22f, (float) getHeight() * 0.18f)); }
     bool overValue (juce::Point<int> p) const { return (float) p.y >= (float) getHeight() - textHeight() - 1.0f; }
 
     AirverbsProcessor& processor;
@@ -67,6 +69,7 @@ private:
     juce::RangedAudioParameter* param = nullptr;
     std::unique_ptr<juce::SliderParameterAttachment> attachment;
     bool hovering = false, typing = false;
+    float fixedText = 0.0f;
     float modulated = -1.0f;
     std::unique_ptr<juce::TextEditor> editor;
     float learnPulse = 0.0f;
@@ -91,7 +94,7 @@ private:
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { Undo, Redo, History, Dice, Left, Right, Save, Midi, Info, Folder, Star, Init, Compare, Wave, Decay };
+    enum class Icon { Undo, Redo, History, Dice, Left, Right, Save, Midi, Info, Folder, Star, Init, Compare, Wave, Decay, Lock };
     IconButton (Icon i, const juce::String& tip) : juce::Button (tip), icon (i) { setTooltip (tip); }
     void paintButton (juce::Graphics&, bool over, bool down) override;
     static void drawIcon (juce::Graphics&, Icon, juce::Rectangle<float>, juce::Colour);
