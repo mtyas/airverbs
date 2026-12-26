@@ -1,4 +1,5 @@
 #include "PresetManager.h"
+#include "../state/Parameters.h"
 #include "../state/History.h"
 
 namespace airverbs
@@ -86,10 +87,11 @@ bool PresetManager::isDirty() const
 void PresetManager::apply (const Preset& preset)
 {
     std::map<juce::String, float> values (preset.values.begin(), preset.values.end());
+    const bool keepOutput = outputLocked != nullptr && outputLocked();
     for (auto* p : apvts.processor.getParameters())
     {
         auto* rp = dynamic_cast<juce::RangedAudioParameter*> (p);
-        if (rp == nullptr) continue;
+        if (rp == nullptr || (keepOutput && ids::isOutput (rp->paramID))) continue;
         float norm = rp->getDefaultValue();
         if (auto it = values.find (rp->paramID); it != values.end())
             norm = rp->convertTo0to1 (it->second);

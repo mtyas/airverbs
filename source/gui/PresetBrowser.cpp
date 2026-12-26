@@ -27,7 +27,7 @@ public:
         g.setColour (selected ? palette::text : palette::textDim);
         g.drawText (name == favouritesLabel ? juce::String (juce::CharPointer_UTF8 ("\xe2\x98\x85 ")) + name : name,
                     r.withTrimmedLeft (10), juce::Justification::centredLeft);
-        g.setFont (AirverbsLookAndFeel::font ((float) h * 0.4f));
+        g.setFont (AirverbsLookAndFeel::font ((float) h * 0.45f));
         g.setColour (palette::textFaint);
         g.drawText (juce::String (owner.presets.listed (name).size()), r.withTrimmedRight (10), juce::Justification::centredRight);
     }
@@ -76,7 +76,7 @@ public:
         g.setFont (AirverbsLookAndFeel::font ((float) h * 0.5f, current));
         g.setColour (current ? palette::accent : palette::text);
         g.drawText (p.name, r.withTrimmedRight (170), juce::Justification::centredLeft);
-        g.setFont (AirverbsLookAndFeel::font ((float) h * 0.38f));
+        g.setFont (AirverbsLookAndFeel::font ((float) h * 0.45f));
         g.setColour (palette::textDim);
         g.drawText (p.category, r.removeFromRight (165).withTrimmedRight (60), juce::Justification::centredRight);
         g.setColour (p.factory ? palette::textFaint : palette::star (3).withAlpha (0.8f));
@@ -432,7 +432,7 @@ void PresetBrowser::paint (juce::Graphics& g)
         juce::String engines;
         for (auto& [id, v] : p.values)
             if (id.endsWith ("_engine")) engines << (engines.isEmpty() ? "" : " / ") << EngineRegistry::get().info ((int) v).name;
-        g.setFont (AirverbsLookAndFeel::font (12 * s));
+        g.setFont (AirverbsLookAndFeel::font (13.5f * s));
         g.setColour (palette::textDim);
         g.drawText (p.category + (p.author.isNotEmpty() ? "  by " + p.author : juce::String()) + (engines.isNotEmpty() ? "   |   " + engines : juce::String()),
                     ir.removeFromTop (18 * s), juce::Justification::centredLeft);

@@ -26,16 +26,120 @@ public:
         g.setFont (AirverbsLookAndFeel::font (r.getHeight() * 0.56f, true));
         g.setColour (palette::text);
         g.drawFittedText (name, text.toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
-        g.setFont (AirverbsLookAndFeel::font (r.getHeight() * 0.36f));
+        g.setFont (AirverbsLookAndFeel::font (r.getHeight() * 0.46f));
         g.setColour (familyColour.withAlpha (0.8f));
         const float nameW = juce::GlyphArrangement::getStringWidth (AirverbsLookAndFeel::font (r.getHeight() * 0.56f, true), name);
-        g.drawFittedText (familyName.toUpperCase(), text.withTrimmedLeft (nameW + 8.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
+        g.drawFittedText (familyName, text.withTrimmedLeft (nameW + 8.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.8f);
         juce::Path p;
         const float cx = r.getRight() - r.getHeight() * 0.4f, cy = r.getCentreY();
         p.addTriangle (cx - 4, cy - 2, cx + 4, cy - 2, cx, cy + 3);
         g.setColour (palette::textDim);
         g.fillPath (p);
     }
+};
+
+/** The letter. A click mutes the star */
+class StarPanel::Badge : public GlowToggle
+{
+public:
+    Badge (AirverbsProcessor& p, int slot, juce::Colour c) : GlowToggle (p, ids::mute (slot), ids::slotName (slot), c), processor (p), id (ids::mute (slot)), colour (c) {}
+
+    void set (float newGlow, float newWeight) { glow = newGlow; weight = newWeight; repaint(); }
+
+    void paintButton (juce::Graphics& g, bool over, bool down) override
+    {
+        const auto r = getLocalBounds().toFloat();
+        const auto badge = r.reduced (r.getWidth() * 0.13f);
+        const bool off = getToggleState();
+        if (! off)
+            for (int i = 3; i > 0; --i)
+            {
+                g.setColour (colour.withAlpha (0.08f * glow * (float) i));
+                g.fillEllipse (badge.expanded ((float) i * r.getWidth() * 0.04f));
+            }
+        g.setColour (off ? juce::Colour (0xff0b0c10) : colour.withAlpha (0.18f + 0.5f * weight));
+        g.fillEllipse (badge);
+        if (over || down) { g.setColour (juce::Colours::white.withAlpha (down ? 0.16f : 0.09f)); g.fillEllipse (badge); }
+        g.setColour (off ? palette::warn : colour);
+        g.drawEllipse (badge.reduced (0.75f), over ? 2.2f : 1.5f);
+        g.setFont (AirverbsLookAndFeel::font (r.getHeight() * 0.5f, true));
+        g.setColour (off ? palette::textFaint : juce::Colours::white);
+        g.drawText (getButtonText(), badge, juce::Justification::centred);
+        if (off)
+        {
+            g.setColour (palette::warn);
+            g.drawLine ({ badge.getRelativePoint (0.17f, 0.83f), badge.getRelativePoint (0.83f, 0.17f) }, 2.0f);
+        }
+        if (processor.midiLearn.getLearningParam() == id) { g.setColour (palette::warn); g.drawEllipse (r.reduced (1.0f), 2.0f); }
+    }
+
+private:
+    AirverbsProcessor& processor;
+    juce::String id;
+    juce::Colour colour;
+    float glow = 0.0f, weight = 0.0f;
+};
+
+/** The star's level, with its meter inside. On both pages */
+class StarPanel::Fader : public juce::Slider
+{
+public:
+    Fader (AirverbsProcessor& p, int slot, juce::Colour c) : colour (c)
+    {
+        auto& param = *p.apvts.getParameter (ids::level (slot));
+        setSliderStyle (juce::Slider::LinearVertical);
+        setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        attachment = std::make_unique<juce::SliderParameterAttachment> (param, *this, nullptr);
+        setDoubleClickReturnValue (true, param.convertFrom0to1 (param.getDefaultValue()));
+        setPopupDisplayEnabled (true, true, nullptr);
+        setTooltip ("Level of star " + ids::slotName (slot) + ", with its meter. Double-click for 0 dB.");
+    }
+    void setMeter (float energy)
+    {
+        const float now = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (energy, -60.0f) + 60.0f) / 60.0f);
+        if (std::abs (now - meter) > 0.004f) { meter = now; repaint(); }
+    }
+    void paint (juce::Graphics& g) override
+    {
+        auto r = getLocalBounds().toFloat();
+        const float w = r.getWidth();
+        auto track = r.withSizeKeepingCentre (w * 0.32f, r.getHeight());
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.fillRoundedRectangle (track, track.getWidth() * 0.5f);
+        g.setColour (colour.withAlpha (0.8f));
+        g.fillRoundedRectangle (track.reduced (1.0f).withTrimmedTop ((track.getHeight() - 2.0f) * (1.0f - meter)), track.getWidth() * 0.4f);
+        const float h = w * 0.42f, y = (1.0f - (float) valueToProportionOfLength (getValue())) * (r.getHeight() - h);
+        auto thumb = juce::Rectangle<float> (0.0f, y, w, h).reduced (0.5f);
+        g.setColour (juce::Colour (isMouseOverOrDragging() ? 0xff4b515e : 0xff363b46));
+        g.fillRoundedRectangle (thumb, 3.0f);
+        g.setColour (palette::text);
+        g.fillRect (thumb.withSizeKeepingCentre (w * 0.62f, 1.5f));
+    }
+    void mouseEnter (const juce::MouseEvent& e) override { juce::Slider::mouseEnter (e); repaint(); }
+    void mouseExit (const juce::MouseEvent& e) override { juce::Slider::mouseExit (e); repaint(); }
+
+private:
+    juce::Colour colour;
+    float meter = 0.0f;
+    std::unique_ptr<juce::SliderParameterAttachment> attachment;
+};
+
+class StarPanel::Tab : public juce::Button
+{
+public:
+    Tab (const juce::String& name, juce::Colour c) : juce::Button (name), colour (c) {}
+    void paintButton (juce::Graphics& g, bool over, bool) override
+    {
+        auto r = getLocalBounds().toFloat();
+        const bool on = getToggleState();
+        g.setFont (AirverbsLookAndFeel::font (r.getHeight() * 0.66f, true));
+        g.setColour (on || over ? palette::text : palette::textDim);
+        g.drawText (getButtonText(), r.withTrimmedBottom (3.0f), juce::Justification::centred);
+        g.setColour (on ? colour : palette::line);
+        g.fillRect (r.removeFromBottom (on ? 2.0f : 1.0f));
+    }
+private:
+    juce::Colour colour;
 };
 
 StarPanel::StarPanel (AirverbsProcessor& p, int s)
@@ -55,9 +159,26 @@ StarPanel::StarPanel (AirverbsProcessor& p, int s)
     nextButton.onClick = [this] { stepEngine (1); };
     diceButton.onClick = [this] { processor.randomise (slot); };
 
-    mute = std::make_unique<GlowToggle> (processor, ids::mute (s), "MUTE", palette::warn);
-    mute->setTooltip ("Mute this star. In Chain, Twin and Bloom a muted star becomes a bypass so the signal flows through.");
+    mute = std::make_unique<Badge> (processor, s, colour);
+    mute->setTooltip ("Click to mute or unmute this star. In Chain, Twin and Bloom a muted star becomes a bypass so the signal flows through.");
+    mute->onStateChange = [this] { if (mute->getToggleState() != muted) showMuted(); };
     addAndMakeVisible (*mute);
+    fader = std::make_unique<Fader> (processor, s, colour);
+    addAndMakeVisible (*fader);
+    reverbTab = std::make_unique<Tab> ("Reverb", colour);
+    mixTab = std::make_unique<Tab> ("Mix", colour);
+    reverbTab->setTooltip ("The controls of this reverb. Shift-click: for all four stars.");
+    mixTab->setTooltip ("Level, pan, width and predelay. Shift-click: for all four stars.");
+    for (auto* t : { reverbTab.get(), mixTab.get() })
+    {
+        t->onClick = [this, t]
+        {
+            const bool wanted = t == mixTab.get();
+            if (juce::ModifierKeys::currentModifiers.isShiftDown() && onPageForAll) onPageForAll (wanted);
+            else showMix (wanted);
+        };
+        addAndMakeVisible (*t);
+    }
 
     for (int k = 0; k < EngineRegistry::maxControls; ++k)
         addAndMakeVisible (natives.add (new AirKnob (processor, ids::control (s, k), colour)));
@@ -83,9 +204,34 @@ StarPanel::StarPanel (AirverbsProcessor& p, int s)
     auto* engineParam = processor.apvts.getParameter (ids::engine (s));
     engineAttachment = std::make_unique<juce::ParameterAttachment> (*engineParam, [this] (float v) { engineChanged ((int) v); }, nullptr);
     engineAttachment->sendInitialUpdate();
+    showMix ((bool) processor.uiState.getProperty ("mixPage" + ids::slotName (s), false));
+    showMuted();
 }
 
 StarPanel::~StarPanel() = default;
+
+void StarPanel::showMix (bool wanted)
+{
+    mixPage = wanted;
+    processor.uiState.setProperty ("mixPage" + ids::slotName (slot), wanted, nullptr);
+    reverbTab->setToggleState (! mixPage, juce::dontSendNotification);
+    mixTab->setToggleState (mixPage, juce::dontSendNotification);
+    const int used = (int) EngineRegistry::get().info (engineIndex).controls.size();
+    for (int k = 0; k < natives.size(); ++k) natives[k]->setVisible (! mixPage && k < used);
+    for (auto* c : std::initializer_list<juce::Component*> { level.get(), pan.get(), width.get(), predelay.get(), &predelaySync }) c->setVisible (mixPage);
+    resized();
+    repaint();
+}
+
+/** A muted star is drawn dimmed */
+void StarPanel::showMuted()
+{
+    muted = mute->getToggleState();
+    for (auto* k : natives) k->setAlpha (muted ? 0.45f : 1.0f);
+    for (auto* k : { level.get(), pan.get(), width.get() }) if (k != nullptr) k->setAlpha (muted ? 0.45f : 1.0f);
+    fader->setAlpha (muted ? 0.45f : 1.0f);
+    repaint();
+}
 
 void StarPanel::engineChanged (int index)
 {
@@ -116,10 +262,8 @@ void StarPanel::engineChanged (int index)
                 default: break;
             }
             knob->setDescription ("Native " + juce::String (info.name) + " control. " + role);
-            knob->setVisible (true);
         }
-        else
-            knob->setVisible (false);
+        knob->setVisible (! mixPage && k < (int) info.controls.size());
     }
     resized();
     repaint();
@@ -198,22 +342,28 @@ void StarPanel::resized()
     nextButton.setBounds (R (252, 14, 26, 26));
     diceButton.setBounds (R (288, 14, 28, 26));
 
-    int visible = 0;
-    for (auto* k : natives) visible += k->isVisible() ? 1 : 0;
-    const float kw = 51.0f;
-    const float startX = 12.0f + (6 - visible) * kw * 0.5f;
-    int idx = 0;
-    for (auto* k : natives)
-        if (k->isVisible())
-            k->setBounds (R (startX + kw * (float) idx++, 62, kw, 64));
+    mute->setBounds (R (8, 10, 34, 34));
+    reverbTab->setBounds (R (14, 47, 74, 20));
+    mixTab->setBounds (R (90, 47, 52, 20));
+    fader->setBounds (R (298, 74, 20, 142));
 
-    const float bw = 56.0f;
-    level->setBounds (R (12, 146, bw, 66));
-    pan->setBounds (R (12 + bw, 146, bw, 66));
-    width->setBounds (R (12 + bw * 2, 146, bw, 66));
-    predelay->setBounds (R (12 + bw * 3, 146, bw, 66));
-    mute->setBounds (R (250, 164, 68, 24));
-    predelaySync.setBounds (R (250, 192, 68, 22));
+    // Up to four controls stand in one row, below what the reverb is; five or six in two rows
+    const int used = (int) EngineRegistry::get().info (engineIndex).controls.size();
+    const float text = 15.5f * s;
+    for (int k = 0; k < juce::jmin (used, natives.size()); ++k)
+    {
+        const int perRow = used > 4 ? 3 : used, row = k / perRow, inRow = juce::jmin (perRow, used - row * perRow);
+        const float w = used > 4 ? 92.0f : 70.0f, x0 = 12.0f + (280.0f - w * (float) inRow) * 0.5f;
+        natives[k]->setTextHeight (text);
+        natives[k]->setBounds (used > 4 ? R (x0 + w * (float) (k % perRow), 70.0f + 75.0f * (float) row, w, 74) : R (x0 + w * (float) k, 112, w, 104));
+    }
+    int i = 0;
+    for (auto* k : { level.get(), pan.get(), width.get(), predelay.get() })
+    {
+        k->setTextHeight (text);
+        k->setBounds (R (12.0f + 70.0f * (float) i++, 76, 70, 98));
+    }
+    predelaySync.setBounds (R (190, 186, 94, 26));
 }
 
 void StarPanel::updateMeters()
@@ -230,57 +380,35 @@ void StarPanel::updateMeters()
     if (std::abs (e - energy) > 0.002f || std::abs (w - weight) > 0.01f)
     {
         energy = e; weight = w;
-        repaint (getLocalBounds().removeFromTop (juce::roundToInt (50.0f * (float) getWidth() / 330.0f)));
-        repaint (getLocalBounds().removeFromRight (juce::roundToInt (18.0f * (float) getWidth() / 330.0f)));
+        mute->set (juce::jlimit (0.0f, 1.0f, std::sqrt (energy) * 2.5f), weight);
+        fader->setMeter (energy);
     }
 }
 
 void StarPanel::paint (juce::Graphics& g)
 {
     const float s = (float) getWidth() / 330.0f;
-    // badge
-    auto badge = juce::Rectangle<float> (12 * s, 14 * s, 26 * s, 26 * s);
-    const float glow = juce::jlimit (0.0f, 1.0f, std::sqrt (energy) * 2.5f);
-    for (int i = 3; i > 0; --i)
-    {
-        g.setColour (colour.withAlpha (0.08f * glow * (float) i));
-        g.fillEllipse (badge.expanded ((float) i * 3.0f * s));
-    }
-    g.setColour (colour.withAlpha (0.18f + 0.5f * weight));
-    g.fillEllipse (badge);
-    g.setColour (colour);
-    g.drawEllipse (badge.reduced (0.75f), 1.5f);
-    g.setFont (AirverbsLookAndFeel::font (16.0f * s, true));
-    g.setColour (juce::Colours::white);
-    g.drawText (ids::slotName (slot), badge, juce::Justification::centred);
-
-    // description
     const auto& info = EngineRegistry::get().info (engineIndex);
-    g.setFont (AirverbsLookAndFeel::font (12.0f * s));
-    g.setColour (palette::textDim);
-    g.drawFittedText (info.description, juce::Rectangle<float> (14 * s, 42 * s, 302 * s, 16 * s).toNearestInt(), juce::Justification::centredLeft, 1, 0.85f);
-    if (info.controls.empty())
+    const float alpha = muted ? 0.5f : 1.0f;
+
+    g.setFont (AirverbsLookAndFeel::font (12.5f * s));
+    g.setColour (muted ? palette::warn : palette::textDim);
+    g.drawText (muted ? juce::String ("Muted") : "CPU " + juce::String (cpu, 1) + "%", cpuArea(), juce::Justification::centredRight);
+
+    if (mixPage)
     {
-        g.setFont (AirverbsLookAndFeel::font (12.0f * s));
-        g.setColour (palette::textFaint);
-        g.drawText ("A calibrated reference space with no controls.", juce::Rectangle<float> (12 * s, 62 * s, 306 * s, 64 * s), juce::Justification::centred);
+        g.setColour (palette::textDim.withMultipliedAlpha (alpha));
+        g.setFont (AirverbsLookAndFeel::font (13.0f * s));
+        g.drawText ("Predelay in time with the song", juce::Rectangle<float> (14 * s, 186 * s, 172 * s, 26 * s), juce::Justification::centredLeft);
     }
-
-    g.setColour (palette::line.withAlpha (0.8f));
-    g.fillRect (juce::Rectangle<float> (14 * s, 136 * s, 302 * s, 1.0f));
-    drawSectionTitle (g, { 250 * s, 146 * s, 68 * s, 14 * s }, "MIX", colour);
-
-    g.setFont (AirverbsLookAndFeel::font (11.0f * s));
-    g.setColour (palette::textFaint);
-    g.drawText ("CPU " + juce::String (cpu, 1) + "%", cpuArea(), juce::Justification::centredRight);
-
-    // energy meter
-    auto meter = juce::Rectangle<float> (316 * s, 62 * s, 4 * s, 64 * s);
-    g.setColour (juce::Colours::black.withAlpha (0.5f));
-    g.fillRoundedRectangle (meter, 2.0f);
-    const float lvl = juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (energy, -60.0f) + 60.0f) / 60.0f);
-    g.setColour (colour.withAlpha (0.85f));
-    g.fillRoundedRectangle (meter.withTrimmedTop (meter.getHeight() * (1.0f - lvl)), 2.0f);
+    else if (info.controls.size() <= 4)
+    {
+        const bool none = info.controls.empty();
+        g.setFont (AirverbsLookAndFeel::font (13.5f * s));
+        g.setColour (palette::textDim.withMultipliedAlpha (alpha));
+        g.drawFittedText (none ? juce::String (info.description) + "\nIt has no controls of its own." : juce::String (info.description),
+                          juce::Rectangle<float> (14 * s, 74 * s, 274 * s, (none ? 120.0f : 34.0f) * s).toNearestInt(), juce::Justification::centredLeft, none ? 5 : 2, 0.9f);
+    }
 }
 
 } // namespace airverbs

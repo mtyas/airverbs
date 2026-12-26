@@ -580,7 +580,7 @@ void ConstellationView::paint (juce::Graphics& g)
         auto pt = project (starPos (k) + V3 { 0, 0.22f, 0 });
         const auto& info = EngineRegistry::get().info ((int) processor.apvts.getRawParameterValue (ids::engine (k))->load());
         const auto c = palette::star (k);
-        g.setFont (AirverbsLookAndFeel::font (13.0f * s, true));
+        g.setFont (AirverbsLookAndFeel::font (15.0f * s, true));
         auto r = juce::Rectangle<float> (150 * s, 16 * s).withCentre (pt)
                      .constrainedWithin (getLocalBounds().toFloat().reduced (6 * s));
         g.setColour (juce::Colours::black.withAlpha (0.6f));
@@ -591,10 +591,10 @@ void ConstellationView::paint (juce::Graphics& g)
 
     const int topo = (int) processor.apvts.getRawParameterValue (ids::topology)->load();
     auto bottom = getLocalBounds().toFloat().reduced (12 * s, 8 * s).removeFromBottom (18 * s);
-    g.setFont (AirverbsLookAndFeel::font (12.0f * s, true).withExtraKerningFactor (0.15f));
+    g.setFont (AirverbsLookAndFeel::font (13.5f * s, true).withExtraKerningFactor (0.15f));
     g.setColour (palette::accent.withAlpha (0.85f));
     g.drawText (juce::String (topologyName (topo)).toUpperCase(), bottom, juce::Justification::centredLeft);
-    g.setFont (AirverbsLookAndFeel::font (11.0f * s));
+    g.setFont (AirverbsLookAndFeel::font (13.0f * s));
     g.setColour (palette::textDim.withAlpha (0.8f));
     g.drawText ("drag: listener   right-drag: orbit   scroll: zoom", bottom, juce::Justification::centredRight);
 

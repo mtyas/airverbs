@@ -32,6 +32,7 @@ AirverbsProcessor::AirverbsProcessor()
       midiLearn (*this),
       presets (apvts, history)
 {
+    presets.outputLocked = [this] { return isOutputLocked(); };
     auto raw = [this] (const juce::String& id) { auto* p = apvts.getRawParameterValue (id); jassert (p != nullptr); return p; };
     mix = raw (ids::mix); output = raw (ids::output); input = raw (ids::input);
     topology = raw (ids::topology); morph = raw (ids::morph); vecX = raw (ids::vecX); vecY = raw (ids::vecY);

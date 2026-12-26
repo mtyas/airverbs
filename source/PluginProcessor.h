@@ -53,6 +53,10 @@ public:
 
     juce::ValueTree uiState { "UI" }; // editor size, camera etc.
 
+    /** The padlock of the OUTPUT section, saved with the project */
+    bool isOutputLocked() const { return (bool) uiState.getProperty ("outputLocked", false); }
+    void setOutputLocked (bool on) { uiState.setProperty ("outputLocked", on, nullptr); }
+
     void syncEngineRequests();
     /** The current settings, for rendering an impulse response. Any thread. */
     NetworkParams getSettings();

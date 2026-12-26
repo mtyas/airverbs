@@ -21,7 +21,9 @@ Formats: **VST3, CLAP, AU** (macOS), **LV2** (Linux) and a **Standalone** app on
 
 * **Four stars (A–D).** Each one runs any Airwindows reverb. Its native controls (Regen, Derez,
   Bigness...) appear on the star's panel and relabel themselves for each algorithm. Each star also
-  has level, pan, width, mute and up to 500 ms of pre-delay. Switching algorithm crossfades without
+  has a level fader with a meter, and a *Mix* page with pan, width and up to 500 ms of pre-delay
+  (Shift-click *Reverb* or *Mix* to turn all four panels at once). Click the letter in a star's corner
+  to mute it. Switching algorithm crossfades without
   clicks: engines are built on a background thread, and the audio thread never allocates.
 * **Seven topologies** decide how the stars are connected:
   | Topology | What it does | Morph knob |
@@ -61,6 +63,8 @@ Formats: **VST3, CLAP, AU** (macOS), **LV2** (Linux) and a **Standalone** app on
 ## Workflow features
 
 * **See and drag:** a moving ring on a knob shows what an LFO, the follower or the orbit does to it. Drag the graphs in the Modulation and Decay pop-ups to change speed, depth, decay and tone.
+* **Locked output:** the padlock beside OUTPUT keeps the output section as it is while you change
+  presets or press Random. It is saved with the project.
 * **MIDI learn:** right-click any knob or switch, then choose *MIDI Learn* and move a controller.
   Mapped controls show a dot. The MIDI button lists every mapping and can clear them. Mappings are
   saved with the session.

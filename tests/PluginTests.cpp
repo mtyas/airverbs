@@ -210,6 +210,25 @@ static void testModulationStarsAndImpulse()
     CHECK (p.network.telemetry.modulator[2].load() < 0.05f, "follower does not fall");
     for (auto& cpu : p.network.telemetry.cpu) CHECK (cpu.load() > 0.0f && cpu.load() < 1.0f, "CPU reading " << cpu.load());
 
+    // The padlock keeps the output section out of presets and Random
+    {
+        auto put = [&p] (const juce::String& id, float plain) { auto* prm = p.apvts.getParameter (id); prm->setValueNotifyingHost (prm->convertTo0to1 (plain)); };
+        auto read = [&p] (const juce::String& id) { return p.apvts.getRawParameterValue (id)->load(); };
+        put (ids::mix, 0.77f); put (ids::lowCut, 333.0f); put (ids::output, -5.0f); put (ids::size, 0.9f);
+        p.setOutputLocked (true);
+        p.presets.load (3); p.randomise (-1);
+        CHECK (std::abs (read (ids::mix) - 0.77f) < 1e-3f && std::abs (read (ids::lowCut) - 333.0f) < 1.0f && std::abs (read (ids::output) + 5.0f) < 0.02f, "a locked output section was changed");
+        CHECK (std::abs (read (ids::size) - 0.9f) > 1e-3f, "the lock kept more than the output section");
+        p.presets.loadInit();
+        CHECK (std::abs (read (ids::mix) - 0.77f) < 1e-3f, "Init changed a locked output section");
+        juce::MemoryBlock saved; p.getStateInformation (saved);
+        AirverbsProcessor q; q.setStateInformation (saved.getData(), (int) saved.getSize());
+        CHECK (q.isOutputLocked(), "the lock is not saved with the project");
+        p.setOutputLocked (false);
+        p.presets.loadInit();
+        CHECK (std::abs (read (ids::mix) - 0.77f) > 1e-3f, "unlocked, a preset should set the output section");
+    }
+
     // A star carried from B to C, and undone
     const auto& reg = EngineRegistry::get();
     p.setSlotEngine (1, reg.indexOf ("Galactic3"));

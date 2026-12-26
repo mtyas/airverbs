@@ -450,6 +450,13 @@ void IconButton::drawIcon (juce::Graphics& g, Icon icon, juce::Rectangle<float> 
             p.quadraticTo (x + w * 0.3f, y + h * 0.7f, x + w * 0.95f, y + h * 0.72f);
             g.strokePath (p, stroke);
             break;
+        case Icon::Lock: // drawn shut when it is on, see paintButton
+            g.fillRoundedRectangle (x + w * 0.1f, y + h * 0.45f, w * 0.8f, h * 0.55f, w * 0.1f);
+            p.addCentredArc (x + w * 0.5f, y + h * 0.34f, w * 0.26f, h * 0.3f, 0.0f, -juce::MathConstants<float>::halfPi, juce::MathConstants<float>::halfPi, true);
+            p.lineTo (x + w * 0.76f, y + h * 0.48f);
+            p.startNewSubPath (x + w * 0.24f, y + h * 0.34f); p.lineTo (x + w * 0.24f, y + h * 0.48f);
+            g.strokePath (p, stroke);
+            break;
         case Icon::Compare:
             g.setFont (AirverbsLookAndFeel::font (h * 0.95f, true));
             g.drawText ("A/B", r.expanded (w * 0.3f, 0), juce::Justification::centred);

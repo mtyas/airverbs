@@ -48,6 +48,9 @@ public:
     void setGroup (const juce::String& g) { group = g; }
     bool loadRandom();
 
+    /** While true, loading a preset (or Init) leaves the OUTPUT section as it is */
+    std::function<bool()> outputLocked;
+
     bool load (int index);
     void loadInit();
     bool loadNext (int delta);  // +1 / -1, wraps, within the group
